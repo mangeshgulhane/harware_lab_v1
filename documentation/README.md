@@ -12,11 +12,13 @@ This project is a web-based educational tool designed to help students learn abo
 4.  [**Gemini API Integration**](./API_Integration.md) - Details on how the Google Gemini API is leveraged by the backend.
 5.  [**Project Setup**](./Setup.md) - Instructions for setting up and running the application locally.
 6.  [**Local Execution Guide**](./Local_Execution_Guide.md) - A step-by-step guide to run the app on your own machine.
+7.  [**Cloud Run & CI/CD Deployment Guide**](./Cloud_Run_Deployment_Guide.md) - Automated GitHub Actions and Terraform deployment for the Hardware Compiler Service.
 
 ## Technology Stack
 
 -   **Frontend:** React, TypeScript, Tailwind CSS
 -   **Backend Service (in /backend):** Node.js, Express.js, TypeScript, Firebase Admin
+-   **Hardware Compiler Microservice (in /hardware-compiler-service):** Python, FastAPI, arduino-cli, Docker, Google Cloud Run, Terraform
 -   **Code Editor:** Monaco Editor
 -   **AI Engine:** Google Gemini API (`@google/genai`)
 -   **Database:** Google Firestore
