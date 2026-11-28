@@ -1,0 +1,8 @@
+project_id      = "your-gcp-project-id"
+region          = "asia-south1"
+service_name    = "hardware-compiler-service"
+repository_name = "hardware-lab-images"
+min_instances   = 0
+max_instances   = 10
+cpu             = "1"
+memory          = "1Gi"
