@@ -7,22 +7,59 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
+# Dependencies and Build Artifacts
+node_modules/
+dist/
+dist-ssr/
+build/
+*.egg-info/
 
-# Secrets
+# Python Virtual Environments & Cache
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets & Credentials (GCP / API Keys)
 serviceAccountKey.json
+sa-key.json
+*sa-key*.json
+*service-account*.json
+*credentials*.json
 *.pem
-dist-ssr
+*.key
+.env
+.env.*
+!.env.example
 *.local
 
-# Editor directories and files
+# Terraform State & Variables
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+*.tfvars
+!.tfvars.example
+crash.log
+
+# Editor & OS directories and files
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
