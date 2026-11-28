@@ -1,0 +1,111 @@
+name: CI/CD Pipeline - Build, Push & Deploy to Cloud Run via Terraform
+
+on:
+  push:
+    branches:
+      - main
+      - 2111_UI_enhancement
+    paths:
+      - 'hardware-compiler-service/**'
+      - '.github/workflows/deploy.yaml'
+  workflow_dispatch:
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  REGION: asia-south1
+  GAR_REPOSITORY: hardware-lab-images
+  IMAGE_NAME: hardware-compiler-service
+  TF_WORKING_DIR: ./hardware-compiler-service/terraform
+
+jobs:
+  build-and-deploy:
+    name: Build Image, Push to GAR & Deploy with Terraform
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      # 1. Authenticate to Google Cloud Platform
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      # 2. Setup Google Cloud SDK
+      - name: Setup Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      # 3. Configure Docker for Google Artifact Registry
+      - name: Authorize Docker to Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      # 4. Ensure Artifact Registry Repository Exists Before Docker Push
+      - name: Ensure Artifact Registry Repo Exists
+        run: |
+          if ! gcloud artifacts repositories describe ${{ env.GAR_REPOSITORY }} --location=${{ env.REGION }} >/dev/null 2>&1; then
+            echo "[*] Creating Artifact Registry repository ${{ env.GAR_REPOSITORY }}..."
+            gcloud artifacts repositories create ${{ env.GAR_REPOSITORY }} \
+              --repository-format=docker \
+              --location=${{ env.REGION }} \
+              --description="Docker repository for Hardware Lab microservices"
+          else
+            echo "[+] Artifact Registry repository ${{ env.GAR_REPOSITORY }} exists."
+          fi
+
+      # 5. Build and Push Container Image to Google Artifact Registry
+      - name: Build, Tag & Push Docker Image
+        run: |
+          IMAGE_URI="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}"
+          IMAGE_TAG="${IMAGE_URI}:${{ github.sha }}"
+          LATEST_TAG="${IMAGE_URI}:latest"
+
+          echo "[*] Building Docker image with commit SHA tag: $IMAGE_TAG"
+          docker build \
+            -t "$IMAGE_TAG" \
+            -t "$LATEST_TAG" \
+            ./hardware-compiler-service
+
+          echo "[*] Pushing container images to Artifact Registry..."
+          docker push "$IMAGE_TAG"
+          docker push "$LATEST_TAG"
+
+          # Export IMAGE_TAG for subsequent Terraform step
+          echo "DEPLOY_IMAGE=$IMAGE_TAG" >> $GITHUB_ENV
+
+      # 6. Setup Terraform CLI
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.7.5
+
+      # 7. Terraform Init & Apply
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          if [ -n "${{ secrets.GCS_TF_STATE_BUCKET }}" ]; then
+            terraform init -backend-config="bucket=${{ secrets.GCS_TF_STATE_BUCKET }}" -backend-config="prefix=hardware-compiler-service"
+          else
+            terraform init
+          fi
+
+      - name: Terraform Apply (Deploy to Cloud Run)
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform apply -auto-approve \
+            -var="project_id=${{ env.PROJECT_ID }}" \
+            -var="region=${{ env.REGION }}" \
+            -var="repository_name=${{ env.GAR_REPOSITORY }}" \
+            -var="create_repository=false" \
+            -var="container_image=${{ env.DEPLOY_IMAGE }}"
+
+      # 8. Output Deployed Cloud Run Service URL
+      - name: Display Cloud Run Service URL
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          echo "=========================================================="
+          echo " Service URL: $(terraform output -raw service_url)"
+          echo "=========================================================="
