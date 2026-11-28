@@ -45,24 +45,24 @@ const DraggableComponent: React.FC<{ component: Component; suggestionCount: numb
     e.dataTransfer.setData('application/json', JSON.stringify(component));
   };
 
-  const highlightClass = suggestionCount > 0 ? 'ring-2 ring-cyan-400' : '';
+  const highlightClass = suggestionCount > 0 ? 'ring-2 ring-cyan-400 shadow-cyan-400/30' : '';
 
   return (
     <div className="flex flex-col items-center">
         <div
           draggable
           onDragStart={handleDragStart}
-          className={`relative flex items-center justify-center p-3 w-16 h-16 bg-gray-200 dark:bg-gray-700 rounded-lg cursor-grab active:cursor-grabbing hover:bg-gray-300 dark:hover:bg-gray-600 transition-all duration-200 ${highlightClass}`}
+          className={`relative flex items-center justify-center p-2 w-16 h-16 bg-white dark:bg-slate-800/90 rounded-xl cursor-grab active:cursor-grabbing hover:scale-105 hover:shadow-lg dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700/80 transition-all duration-200 ${highlightClass}`}
           aria-label={`Drag ${component.name}`}
         >
           {suggestionCount > 0 && (
-            <div className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-cyan-500 text-[10px] font-bold text-white shadow">
+            <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-cyan-500 text-[10px] font-bold text-white shadow ring-2 ring-white dark:ring-slate-800">
                 {suggestionCount}
             </div>
           )}
-          <component.Icon className="w-8 h-8 text-cyan-500 dark:text-cyan-400" />
+          <component.Icon className="w-10 h-10 drop-shadow-sm" />
         </div>
-        <p className="mt-2 text-center text-xs text-gray-600 dark:text-gray-400 w-16 break-words h-12 flex items-start justify-center">
+        <p className="mt-2 text-center text-xs font-medium text-gray-700 dark:text-gray-300 w-16 break-words h-12 flex items-start justify-center">
             {component.name}
         </p>
     </div>
