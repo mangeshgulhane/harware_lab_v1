@@ -80,7 +80,10 @@ def make_mock_compiler_success(binary_bytes: bytes = b"\x00\x01\x02\x03FirmwareB
         return subprocess.CompletedProcess(
             args=cmd,
             returncode=0,
-            stdout="Sketch uses 1420 bytes (4%) of program storage space. Maximum is 32256 bytes.",
+            stdout=(
+                "Sketch uses 1420 bytes (4%) of program storage space. Maximum is 32256 bytes.\n"
+                "Global variables use 9 bytes (0%) of dynamic memory, leaving 2039 bytes for local variables. Maximum is 2048 bytes."
+            ),
             stderr=""
         )
 

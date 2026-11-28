@@ -21,6 +21,12 @@ variable "repository_name" {
   default     = "hardware-lab-images"
 }
 
+variable "create_repository" {
+  description = "Whether Terraform should manage the Artifact Registry repository"
+  type        = bool
+  default     = true
+}
+
 variable "container_image" {
   description = "Fully qualified Docker image URI (optional, defaults to latest tag in Artifact Registry)"
   type        = string

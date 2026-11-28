@@ -1,6 +1,7 @@
 """
-Direct Unit Tests for Compilation Engine and GCC Parser:
+Direct Unit Tests for Compilation Engine, Memory Diagnostics, and GCC Parser:
 - app.compiler.parse_compiler_errors
+- app.compiler.parse_memory_usage
 - app.compiler.compile_sketch
 """
 
@@ -18,7 +19,7 @@ from tests.sandbox_compat import (
 )
 apply_sandbox_asyncio_patch()
 
-from app.compiler import parse_compiler_errors, compile_sketch
+from app.compiler import parse_compiler_errors, parse_memory_usage, compile_sketch
 from app.config import SUPPORTED_BOARDS
 
 
@@ -72,6 +73,26 @@ class TestCompilerEngine(unittest.TestCase):
         errors = parse_compiler_errors("Sketch uses 1024 bytes\n")
         self.assertEqual(len(errors), 0)
 
+    def test_parse_memory_usage_standard_output(self):
+        """Test parsing of flash and RAM usage from compiler console output"""
+        output = (
+            "Sketch uses 4448 bytes (13%) of program storage space. Maximum is 32256 bytes.\n"
+            "Global variables use 280 bytes (13%) of dynamic memory, leaving 1768 bytes for local variables. Maximum is 2048 bytes."
+        )
+        mem = parse_memory_usage(output)
+        self.assertIsNotNone(mem)
+        self.assertEqual(mem.flashBytes, 4448)
+        self.assertEqual(mem.flashMaxBytes, 32256)
+        self.assertEqual(mem.flashPercentage, 13.0)
+        self.assertEqual(mem.ramBytes, 280)
+        self.assertEqual(mem.ramMaxBytes, 2048)
+        self.assertEqual(mem.ramPercentage, 13.0)
+
+    def test_parse_memory_usage_none_when_absent(self):
+        """Returns None when compiler output has no memory size line"""
+        mem = parse_memory_usage("compilation failed with error: foo.h missing")
+        self.assertIsNone(mem)
+
     def test_compile_sketch_direct_async_success(self):
         """Direct async call to compile_sketch returns valid CompileResponse"""
         board = SUPPORTED_BOARDS["arduino-uno"]
@@ -83,6 +104,8 @@ class TestCompilerEngine(unittest.TestCase):
             self.assertEqual(response.board, "arduino-uno")
             self.assertEqual(response.binaryType, "hex")
             self.assertIsNotNone(response.binaryData)
+            self.assertIsNotNone(response.flashingConfig)
+            self.assertEqual(response.flashingConfig.protocol, "stk500v1")
 
     def test_compile_sketch_direct_async_timeout(self):
         """Direct async call to compile_sketch with timeout returns CompileResponse with error"""

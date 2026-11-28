@@ -1,20 +1,44 @@
 """
-Asynchronous Compilation Engine using arduino-cli
+Asynchronous Compilation Engine using arduino-cli with Concurrency Queue & Memory Diagnostics
 """
 
 import asyncio
 import base64
 import glob
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import time
 import uuid
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
-from .config import ARDUINO_CLI_BIN, COMPILATION_TIMEOUT_SECONDS, TMP_DIR_BASE
-from .models import BoardInfo, CompileErrorDetail, CompileResponse
+from .config import (
+    ARDUINO_CLI_BIN,
+    COMPILATION_TIMEOUT_SECONDS,
+    MAX_CODE_SIZE_BYTES,
+    MAX_CONCURRENT_COMPILATIONS,
+    QUEUE_WAIT_TIMEOUT_SECONDS,
+    TMP_DIR_BASE,
+)
+from .models import (
+    BoardInfo,
+    CompileErrorDetail,
+    CompileResponse,
+    MemoryUsage,
+)
+
+# Global concurrency semaphore
+_COMPILATION_SEMAPHORE: Optional[asyncio.Semaphore] = None
+
+
+def get_compilation_semaphore() -> asyncio.Semaphore:
+    """Lazily initialize and return the global concurrency semaphore."""
+    global _COMPILATION_SEMAPHORE
+    if _COMPILATION_SEMAPHORE is None:
+        _COMPILATION_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_COMPILATIONS)
+    return _COMPILATION_SEMAPHORE
 
 
 # Regex to parse GCC compiler error output:
@@ -59,11 +83,113 @@ def parse_compiler_errors(raw_output: str) -> List[CompileErrorDetail]:
     return errors
 
 
-async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
+def parse_memory_usage(raw_output: str) -> Optional[MemoryUsage]:
+    """Parse flash and RAM storage statistics from compiler output."""
+    flash_bytes = None
+    flash_max = None
+    flash_pct = None
+    ram_bytes = None
+    ram_max = None
+    ram_pct = None
+
+    flash_match = re.search(
+        r"Sketch uses\s+(\d+)\s+bytes\s+\(([0-9\.]+)%\)\s+of program storage space\.\s+Maximum is\s+(\d+)\s+bytes",
+        raw_output,
+        re.IGNORECASE
+    )
+    if flash_match:
+        flash_bytes = int(flash_match.group(1))
+        flash_pct = float(flash_match.group(2))
+        flash_max = int(flash_match.group(3))
+
+    ram_match = re.search(
+        r"Global variables use\s+(\d+)\s+bytes\s+\(([0-9\.]+)%\)\s+of dynamic memory.*?Maximum is\s+(\d+)\s+bytes",
+        raw_output,
+        re.IGNORECASE
+    )
+    if ram_match:
+        ram_bytes = int(ram_match.group(1))
+        ram_pct = float(ram_match.group(2))
+        ram_max = int(ram_match.group(3))
+
+    if flash_bytes is not None or ram_bytes is not None:
+        return MemoryUsage(
+            flashBytes=flash_bytes,
+            flashMaxBytes=flash_max,
+            flashPercentage=flash_pct,
+            ramBytes=ram_bytes,
+            ramMaxBytes=ram_max,
+            ramPercentage=ram_pct
+        )
+    return None
+
+
+async def compile_sketch(
+    code: str, 
+    board_info: BoardInfo, 
+    libraries: Optional[List[str]] = None
+) -> CompileResponse:
     """
-    Compile an Arduino/C++ sketch for the specified board using arduino-cli.
-    Runs in an ephemeral temporary directory and guarantees cleanup.
+    Queue and compile an Arduino/C++ sketch for the specified board using arduino-cli.
+    Queues user requests when worker capacity is reached and notifies gracefully if saturated.
     """
+    # 1. Enforce payload size limit
+    code_bytes = len(code.encode("utf-8"))
+    if code_bytes > MAX_CODE_SIZE_BYTES:
+        return CompileResponse(
+            success=False,
+            board=board_info.id,
+            fqbn=board_info.fqbn,
+            binaryType=board_info.binaryType,
+            compileTimeMs=0,
+            flashingConfig=board_info.flashingConfig,
+            errors=[
+                CompileErrorDetail(
+                    line=None,
+                    column=None,
+                    message=f"Source code size ({code_bytes} bytes) exceeds maximum limit of {MAX_CODE_SIZE_BYTES} bytes (1 MB)."
+                )
+            ],
+            rawOutput=f"Payload size exceeded: {code_bytes} > {MAX_CODE_SIZE_BYTES}",
+            message="Source code payload too large. Maximum size is 1 MB."
+        )
+
+    # 2. Concurrency queue management
+    sem = get_compilation_semaphore()
+    try:
+        # Wait in queue for available compilation worker slot
+        await asyncio.wait_for(sem.acquire(), timeout=QUEUE_WAIT_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        return CompileResponse(
+            success=False,
+            board=board_info.id,
+            fqbn=board_info.fqbn,
+            binaryType=board_info.binaryType,
+            compileTimeMs=0,
+            flashingConfig=board_info.flashingConfig,
+            errors=[
+                CompileErrorDetail(
+                    line=None,
+                    column=None,
+                    message="The compiler is currently busy processing requests in the queue. Please wait a few seconds and retry your burn request."
+                )
+            ],
+            rawOutput="Compiler queue is full. All concurrency worker slots occupied.",
+            message="Compiler queue busy. Please wait a few seconds and retry your burn request."
+        )
+
+    try:
+        return await _do_compile_sketch(code, board_info, libraries)
+    finally:
+        sem.release()
+
+
+async def _do_compile_sketch(
+    code: str, 
+    board_info: BoardInfo, 
+    libraries: Optional[List[str]] = None
+) -> CompileResponse:
+    """Internal compilation executor with ephemeral workspace guarantee."""
     os.makedirs(TMP_DIR_BASE, exist_ok=True)
     session_id = f"sketch_{uuid.uuid4().hex[:10]}"
     sketch_dir = os.path.join(TMP_DIR_BASE, session_id)
@@ -88,11 +214,18 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
             "compile",
             "--fqbn", board_info.fqbn,
             "--output-dir", build_dir,
-            "--warnings", "none",
-            ino_path
+            "--warnings", "none"
         ]
 
-        # Execute compiler in a non-blocking background thread (cross-platform compatible for Windows and Linux)
+        # Add optional libraries if provided
+        if libraries:
+            for lib in libraries:
+                if lib and lib.strip():
+                    cmd.extend(["--library", lib.strip()])
+
+        cmd.append(ino_path)
+
+        # Execute compiler in a non-blocking background thread
         def _run_compiler():
             return subprocess.run(
                 cmd,
@@ -114,7 +247,8 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
                 board=board_info.id,
                 fqbn=board_info.fqbn,
                 binaryType=board_info.binaryType,
-                compileTimeMs=elapsed_ms,
+                compileTimeMs=round(elapsed_ms, 2),
+                flashingConfig=board_info.flashingConfig,
                 errors=[
                     CompileErrorDetail(
                         line=None,
@@ -133,7 +267,8 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
                 board=board_info.id,
                 fqbn=board_info.fqbn,
                 binaryType=board_info.binaryType,
-                compileTimeMs=elapsed_ms,
+                compileTimeMs=round(elapsed_ms, 2),
+                flashingConfig=board_info.flashingConfig,
                 errors=[
                     CompileErrorDetail(
                         line=None,
@@ -157,7 +292,8 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
                 board=board_info.id,
                 fqbn=board_info.fqbn,
                 binaryType=board_info.binaryType,
-                compileTimeMs=elapsed_ms,
+                compileTimeMs=round(elapsed_ms, 2),
+                flashingConfig=board_info.flashingConfig,
                 errors=parsed_errors,
                 rawOutput=combined_output,
                 message="Compilation failed. See error details."
@@ -174,7 +310,8 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
                 board=board_info.id,
                 fqbn=board_info.fqbn,
                 binaryType=board_info.binaryType,
-                compileTimeMs=elapsed_ms,
+                compileTimeMs=round(elapsed_ms, 2),
+                flashingConfig=board_info.flashingConfig,
                 errors=[
                     CompileErrorDetail(
                         line=None,
@@ -205,14 +342,25 @@ async def compile_sketch(code: str, board_info: BoardInfo) -> CompileResponse:
             binary_bytes = bf.read()
             binary_b64 = base64.b64encode(binary_bytes).decode("ascii")
 
+        # Calculate payload integrity checksum & size
+        checksum = hashlib.sha256(binary_bytes).hexdigest()
+        binary_size = len(binary_bytes)
+
+        # Parse memory usage breakdown
+        memory_usage = parse_memory_usage(combined_output)
+
         return CompileResponse(
             success=True,
             board=board_info.id,
             fqbn=board_info.fqbn,
             binaryType=board_info.binaryType,
             binaryData=binary_b64,
+            binarySize=binary_size,
+            checksum=checksum,
             filename=filename,
             compileTimeMs=round(elapsed_ms, 2),
+            flashingConfig=board_info.flashingConfig,
+            memoryUsage=memory_usage,
             errors=[],
             rawOutput=combined_output,
             message="Compilation succeeded."

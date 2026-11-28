@@ -6,6 +6,8 @@ terraform {
       version = "~> 5.0"
     }
   }
+  # Remote backend (optional, configured via -backend-config in CI/CD)
+  # backend "gcs" {}
 }
 
 provider "google" {
@@ -24,8 +26,9 @@ resource "google_project_service" "cloud_run" {
   disable_on_destroy = false
 }
 
-# 2. Google Artifact Registry Docker Repository
+# 2. Google Artifact Registry Docker Repository (Optional creation if not pre-existing)
 resource "google_artifact_registry_repository" "compiler_repo" {
+  count         = var.create_repository ? 1 : 0
   provider      = google
   location      = var.region
   repository_id = var.repository_name
@@ -55,7 +58,7 @@ resource "google_cloud_run_v2_service" "compiler_service" {
           cpu    = var.cpu
           memory = var.memory
         }
-        cpu_idle = true # Only pay for CPU when handling an active request
+        cpu_idle          = true # Only pay for CPU when handling an active request
         startup_cpu_boost = true # Accelerate cold-start container initialization
       }
 
@@ -67,9 +70,17 @@ resource "google_cloud_run_v2_service" "compiler_service" {
         name  = "COMPILATION_TIMEOUT_SECONDS"
         value = "20"
       }
+      env {
+        name  = "MAX_CONCURRENT_COMPILATIONS"
+        value = "4"
+      }
+      env {
+        name  = "QUEUE_WAIT_TIMEOUT_SECONDS"
+        value = "20"
+      }
     }
 
-    timeout = "30s"
+    timeout                          = "60s"
     max_instance_request_concurrency = 80
   }
 
@@ -79,8 +90,7 @@ resource "google_cloud_run_v2_service" "compiler_service" {
   }
 
   depends_on = [
-    google_project_service.cloud_run,
-    google_artifact_registry_repository.compiler_repo
+    google_project_service.cloud_run
   ]
 }
 

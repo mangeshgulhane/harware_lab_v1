@@ -1,7 +1,7 @@
 """
 Tests for Raspberry Pi Python Validation Endpoint:
 - POST /api/v1/validate/raspberry-pi
-- Valid Python code, syntax errors, indentation errors, and empty payloads
+- Valid Python code, syntax errors, indentation errors, safety warnings, and empty payloads
 """
 
 import unittest
@@ -119,6 +119,42 @@ if __name__ == "__main__":
         data = response.json()
         self.assertFalse(data["valid"])
         self.assertEqual(data["errors"][0]["errorType"], "EmptyScriptError")
+
+    def test_validate_infinite_loop_warning(self):
+        """POST /api/v1/validate/raspberry-pi warns about while True without time.sleep"""
+        code = "while True:\n    x = 1\n"
+        response = self.client.post(self.endpoint, json={"code": code})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["valid"])
+        self.assertGreaterEqual(len(data.get("warnings", [])), 1)
+        self.assertTrue(any("time.sleep" in w for w in data["warnings"]))
+
+    def test_validate_gpio_cleanup_warning(self):
+        """POST /api/v1/validate/raspberry-pi warns if RPi.GPIO is used without cleanup"""
+        code = "import RPi.GPIO as GPIO\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(18, GPIO.OUT)\n"
+        response = self.client.post(self.endpoint, json={"code": code})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["valid"])
+        self.assertTrue(any("GPIO.cleanup" in w for w in data.get("warnings", [])))
+
+    def test_validate_gpio_with_cleanup_no_cleanup_warning(self):
+        """POST /api/v1/validate/raspberry-pi passes without cleanup warning when cleanup is called"""
+        code = (
+            "import RPi.GPIO as GPIO\n"
+            "GPIO.setmode(GPIO.BCM)\n"
+            "GPIO.setup(18, GPIO.OUT)\n"
+            "try:\n"
+            "    GPIO.output(18, True)\n"
+            "finally:\n"
+            "    GPIO.cleanup()\n"
+        )
+        response = self.client.post(self.endpoint, json={"code": code})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["valid"])
+        self.assertFalse(any("GPIO.cleanup" in w for w in data.get("warnings", [])))
 
     def test_validate_missing_code_field(self):
         """POST /api/v1/validate/raspberry-pi without code field returns HTTP 422"""
