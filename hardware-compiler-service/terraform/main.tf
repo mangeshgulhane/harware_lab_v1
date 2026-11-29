@@ -45,6 +45,13 @@ resource "google_cloud_run_v2_service" "compiler_service" {
   ingress  = "INGRESS_TRAFFIC_ALL"
 
   template {
+    revision = var.revision_name != "" ? var.revision_name : null
+
+    labels = {
+      "build-version" = "v${var.build_version}"
+      "commit-sha"    = substr(var.commit_sha, 0, min(7, length(var.commit_sha)))
+    }
+
     scaling {
       min_instance_count = var.min_instances # 0 = Scale to zero when idle ($0 idle cost)
       max_instance_count = var.max_instances
@@ -77,6 +84,14 @@ resource "google_cloud_run_v2_service" "compiler_service" {
       env {
         name  = "QUEUE_WAIT_TIMEOUT_SECONDS"
         value = "20"
+      }
+      env {
+        name  = "BUILD_VERSION"
+        value = "v${var.build_version}"
+      }
+      env {
+        name  = "COMMIT_SHA"
+        value = var.commit_sha
       }
     }
 

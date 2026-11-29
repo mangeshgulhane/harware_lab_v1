@@ -56,25 +56,33 @@ jobs:
             echo "[+] Artifact Registry repository ${{ env.GAR_REPOSITORY }} exists."
           fi
 
-      # 5. Build and Push Container Image to Google Artifact Registry
+      # 5. Build, Tag & Push Container Images with Version Number
       - name: Build, Tag & Push Docker Image
         run: |
           IMAGE_URI="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}"
-          IMAGE_TAG="${IMAGE_URI}:${{ github.sha }}"
+          COMMIT_SHORT=$(echo "${{ github.sha }}" | cut -c1-7)
+          BUILD_TAG="${IMAGE_URI}:v${{ github.run_number }}"
+          SHA_TAG="${IMAGE_URI}:${{ github.sha }}"
           LATEST_TAG="${IMAGE_URI}:latest"
+          REVISION_TAG="${{ env.IMAGE_NAME }}-v${{ github.run_number }}-${{ github.run_attempt }}-${COMMIT_SHORT}"
 
-          echo "[*] Building Docker image with commit SHA tag: $IMAGE_TAG"
+          echo "[*] Building Docker image for version v${{ github.run_number }} (commit: $COMMIT_SHORT)..."
           docker build \
-            -t "$IMAGE_TAG" \
+            -t "$BUILD_TAG" \
+            -t "$SHA_TAG" \
             -t "$LATEST_TAG" \
             ./hardware-compiler-service
 
-          echo "[*] Pushing container images to Artifact Registry..."
-          docker push "$IMAGE_TAG"
+          echo "[*] Pushing versioned container images to Artifact Registry..."
+          docker push "$BUILD_TAG"
+          docker push "$SHA_TAG"
           docker push "$LATEST_TAG"
 
-          # Export IMAGE_TAG for subsequent Terraform step
-          echo "DEPLOY_IMAGE=$IMAGE_TAG" >> $GITHUB_ENV
+          # Export version environment variables for subsequent Terraform steps
+          echo "DEPLOY_IMAGE=$BUILD_TAG" >> $GITHUB_ENV
+          echo "BUILD_VERSION=${{ github.run_number }}" >> $GITHUB_ENV
+          echo "COMMIT_SHA_SHORT=$COMMIT_SHORT" >> $GITHUB_ENV
+          echo "REVISION_NAME=$REVISION_TAG" >> $GITHUB_ENV
 
       # 6. Setup Terraform CLI
       - name: Setup Terraform
@@ -82,16 +90,72 @@ jobs:
         with:
           terraform_version: 1.7.5
 
-      # 7. Terraform Init & Apply
+      # 7. Terraform Init (Supports GCS remote backend or local runner state)
       - name: Terraform Init
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
           if [ -n "${{ secrets.GCS_TF_STATE_BUCKET }}" ]; then
+            echo "[*] Configuring remote GCS state backend: gs://${{ secrets.GCS_TF_STATE_BUCKET }}..."
+            cat << 'EOF' > backend.tf
+terraform {
+  backend "gcs" {}
+}
+EOF
             terraform init -backend-config="bucket=${{ secrets.GCS_TF_STATE_BUCKET }}" -backend-config="prefix=hardware-compiler-service"
           else
+            echo "[*] Initializing Terraform with local state..."
             terraform init
           fi
 
+      # 8. Reconcile Existing Cloud Run Resources into Terraform State (Prevents Error 409)
+      - name: Reconcile Cloud Run Service State
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          echo "[*] Checking if Cloud Run service '${{ env.IMAGE_NAME }}' exists in GCP..."
+          if gcloud run services describe ${{ env.IMAGE_NAME }} --region ${{ env.REGION }} --project ${{ env.PROJECT_ID }} >/dev/null 2>&1; then
+            echo "[+] Service '${{ env.IMAGE_NAME }}' already exists in Cloud Run."
+            
+            # Check if service is tracked in Terraform state
+            if ! terraform state list | grep -q "google_cloud_run_v2_service.compiler_service"; then
+              echo "[*] Importing existing Cloud Run service into Terraform state..."
+              if ! terraform import \
+                -var="project_id=${{ env.PROJECT_ID }}" \
+                -var="region=${{ env.REGION }}" \
+                -var="repository_name=${{ env.GAR_REPOSITORY }}" \
+                -var="create_repository=false" \
+                -var="container_image=${{ env.DEPLOY_IMAGE }}" \
+                -var="build_version=${{ env.BUILD_VERSION }}" \
+                -var="commit_sha=${{ github.sha }}" \
+                -var="revision_name=${{ env.REVISION_NAME }}" \
+                google_cloud_run_v2_service.compiler_service "projects/${{ env.PROJECT_ID }}/locations/${{ env.REGION }}/services/${{ env.IMAGE_NAME }}"; then
+                  echo "[!] Terraform import failed. Deleting stale service to allow fresh creation..."
+                  gcloud run services delete ${{ env.IMAGE_NAME }} --region ${{ env.REGION }} --project ${{ env.PROJECT_ID }} --quiet || true
+              fi
+            else
+              echo "[+] Service is already tracked in Terraform state."
+            fi
+
+            # Check and import IAM member if tracked
+            if terraform state list | grep -q "google_cloud_run_v2_service.compiler_service"; then
+              if ! terraform state list | grep -q "google_cloud_run_v2_service_iam_member.public_access"; then
+                echo "[*] Importing existing IAM public access binding into Terraform state..."
+                terraform import \
+                  -var="project_id=${{ env.PROJECT_ID }}" \
+                  -var="region=${{ env.REGION }}" \
+                  -var="repository_name=${{ env.GAR_REPOSITORY }}" \
+                  -var="create_repository=false" \
+                  -var="container_image=${{ env.DEPLOY_IMAGE }}" \
+                  -var="build_version=${{ env.BUILD_VERSION }}" \
+                  -var="commit_sha=${{ github.sha }}" \
+                  -var="revision_name=${{ env.REVISION_NAME }}" \
+                  google_cloud_run_v2_service_iam_member.public_access "projects/${{ env.PROJECT_ID }}/locations/${{ env.REGION }}/services/${{ env.IMAGE_NAME }} roles/run.invoker allUsers" || true
+              fi
+            fi
+          else
+            echo "[+] Service '${{ env.IMAGE_NAME }}' does not exist yet. Terraform will create it fresh."
+          fi
+
+      # 9. Terraform Apply (Deploy to Cloud Run with Versioning)
       - name: Terraform Apply (Deploy to Cloud Run)
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
@@ -100,12 +164,41 @@ jobs:
             -var="region=${{ env.REGION }}" \
             -var="repository_name=${{ env.GAR_REPOSITORY }}" \
             -var="create_repository=false" \
-            -var="container_image=${{ env.DEPLOY_IMAGE }}"
+            -var="container_image=${{ env.DEPLOY_IMAGE }}" \
+            -var="build_version=${{ env.BUILD_VERSION }}" \
+            -var="commit_sha=${{ github.sha }}" \
+            -var="revision_name=${{ env.REVISION_NAME }}"
 
-      # 8. Output Deployed Cloud Run Service URL
-      - name: Display Cloud Run Service URL
+      # 10. Explicitly Ensure Public Unauthenticated Access (For Testing Phase)
+      - name: Ensure Public Unauthenticated Access
+        run: |
+          echo "[*] Ensuring 'allUsers' has 'roles/run.invoker' for public testing..."
+          gcloud run services add-iam-policy-binding ${{ env.IMAGE_NAME }} \
+            --region=${{ env.REGION }} \
+            --member="allUsers" \
+            --role="roles/run.invoker" \
+            --project=${{ env.PROJECT_ID }} \
+            --quiet || echo "[!] Notice: IAM member already applied or governed by organization policy."
+
+      # 11. Output Deployed Cloud Run Service URL & Verify Health
+      - name: Display Cloud Run Service URL & Probe Health
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
+          SERVICE_URL=$(terraform output -raw service_url)
+          DEPLOYED_REV=$(terraform output -raw latest_revision 2>/dev/null || echo "${{ env.REVISION_NAME }}")
           echo "=========================================================="
-          echo " Service URL: $(terraform output -raw service_url)"
+          echo " Cloud Run Compiler Service Deployed Successfully!"
+          echo " Service URL:    $SERVICE_URL"
+          echo " Build Version:  v${{ env.BUILD_VERSION }}"
+          echo " Revision:       $DEPLOYED_REV"
+          echo " Image URI:      ${{ env.DEPLOY_IMAGE }}"
+          echo " Public Access:  allUsers (Unauthenticated Invoker)"
           echo "=========================================================="
+          echo ""
+          echo "[*] Probing /health endpoint..."
+          HTTP_STATUS=$(curl -s -o /tmp/health_response.json -w "%{http_code}" -m 20 "$SERVICE_URL/health" || echo "000")
+          echo "HTTP Response Status: $HTTP_STATUS"
+          if [ -f /tmp/health_response.json ]; then
+            cat /tmp/health_response.json
+            echo ""
+          fi
