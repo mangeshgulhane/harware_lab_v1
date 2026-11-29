@@ -62,10 +62,10 @@ resource "google_cloud_run_v2_service" "compiler_service" {
         startup_cpu_boost = true # Accelerate cold-start container initialization
       }
 
-      env {
-        name  = "PORT"
-        value = "8080"
+      ports {
+        container_port = 8080
       }
+
       env {
         name  = "COMPILATION_TIMEOUT_SECONDS"
         value = "20"
