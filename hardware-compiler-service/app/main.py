@@ -59,7 +59,9 @@ async def health_check() -> Dict[str, Any]:
     return {
         "status": "ok",
         "service": "hardware-compiler-service",
-        "version": "1.0.0",
+        "version": os.environ.get("BUILD_VERSION", "1.0.0"),
+        "commit": os.environ.get("COMMIT_SHA", "dev"),
+        "revision": os.environ.get("K_REVISION", "local"),
         "compilerReady": cli_ready,
         "maxConcurrentJobs": MAX_CONCURRENT_COMPILATIONS,
     }

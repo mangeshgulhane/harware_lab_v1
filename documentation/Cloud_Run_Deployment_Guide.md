@@ -254,3 +254,59 @@ Invoke-RestMethod -Uri "$SERVICE_URL/api/v1/validate/raspberry-pi" -Method Post 
 | **Workflow doesn't appear in GitHub Actions tab** | `.github/workflows/` not in repository root or not pushed | Ensure the `.github` folder is located at the Git root and pushed to your remote branch. |
 | **Cold Start Delays** | Cloud Run scaling from 0 instances | `startup_cpu_boost = true` is enabled in `main.tf` to minimize initial spin-up to 2-3 seconds. |
 | **Browser CORS Errors** | Web Serial calls from other domains | Wildcard CORS middleware (`allow_origins=["*"]`) is enabled in `app/main.py`. |
+| **`Error 409: Resource already exists`** | Ephemeral runner missing previous Terraform state | Automatically handled: GitHub Actions inspects GCP and imports the service into state before applying. |
+
+---
+
+## 10. Build Versioning & Instant Rollback Guide
+
+Every deployment through the CI/CD pipeline is tagged with a distinct build number and revision identifier:
+
+1. **Docker Image Tags in Artifact Registry**:
+   - `asia-south1-docker.pkg.dev/<PROJECT_ID>/hardware-lab-images/hardware-compiler-service:v<BUILD_NUMBER>` (e.g., `:v12`)
+   - `asia-south1-docker.pkg.dev/<PROJECT_ID>/hardware-lab-images/hardware-compiler-service:<GIT_COMMIT_SHA>`
+   - `asia-south1-docker.pkg.dev/<PROJECT_ID>/hardware-lab-images/hardware-compiler-service:latest`
+
+2. **Cloud Run Revision Name**:
+   - Format: `hardware-compiler-service-v<BUILD_NUMBER>-<RUN_ATTEMPT>-<GIT_SHA_SHORT>`
+   - Example: `hardware-compiler-service-v12-1-b1be270`
+
+3. **Public Access Verification**:
+   - The service is configured with `roles/run.invoker` for `allUsers`, allowing unauthenticated public invocations during testing.
+   - The `/health` endpoint exposes the active version, commit SHA, and Cloud Run revision name:
+   ```json
+   {
+     "status": "ok",
+     "service": "hardware-compiler-service",
+     "version": "v12",
+     "commit": "b1be2706b435b59af79b575810cf1c86374a291c",
+     "revision": "hardware-compiler-service-v12-1-b1be270",
+     "compilerReady": true,
+     "maxConcurrentJobs": 4
+   }
+   ```
+
+### How to Roll Back to a Previous Build
+
+If a newly deployed build has an issue, you can roll back to any previous build in seconds without waiting for a rebuild:
+
+#### Option A: 1-Click Rollback via Google Cloud Console
+1. Open the [Google Cloud Console](https://console.cloud.google.com/run).
+2. Click on **`hardware-compiler-service`**.
+3. Go to the **Revisions** tab.
+4. Locate the desired previous revision (e.g., `hardware-compiler-service-v11-1-abc1234`).
+5. Click **Manage Traffic**.
+6. Set traffic to **100%** on the previous revision (or split traffic for canary testing) and click **Save**.
+7. Rollback is instant (<2 seconds).
+
+#### Option B: Instant Rollback via gcloud CLI
+```powershell
+# List available revisions
+gcloud run revisions list --service hardware-compiler-service --region asia-south1
+
+# Switch 100% of traffic to a previous revision
+gcloud run services update-traffic hardware-compiler-service `
+  --region asia-south1 `
+  --to-revisions hardware-compiler-service-v11-1-abc1234=100
+```
+

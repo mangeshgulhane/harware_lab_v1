@@ -56,3 +56,22 @@ variable "memory" {
   type        = string
   default     = "1Gi"
 }
+
+variable "build_version" {
+  description = "Unique build number (e.g., from github.run_number) for version tracking"
+  type        = string
+  default     = "1.0.0"
+}
+
+variable "commit_sha" {
+  description = "Git commit SHA of the deployed build"
+  type        = string
+  default     = "latest"
+}
+
+variable "revision_name" {
+  description = "Explicit Cloud Run revision name (must start with service_name-)"
+  type        = string
+  default     = ""
+}
+
