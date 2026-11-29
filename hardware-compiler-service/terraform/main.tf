@@ -48,8 +48,8 @@ resource "google_cloud_run_v2_service" "compiler_service" {
     revision = var.revision_name != "" ? var.revision_name : null
 
     labels = {
-      "build-version" = "v${var.build_version}"
-      "commit-sha"    = substr(var.commit_sha, 0, min(7, length(var.commit_sha)))
+      "build-version" = lower("v${var.build_version}")
+      "commit-sha"    = lower(substr(var.commit_sha, 0, min(7, length(var.commit_sha))))
     }
 
     scaling {

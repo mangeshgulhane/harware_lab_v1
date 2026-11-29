@@ -49,6 +49,7 @@ sa-key.json
 terraform.tfvars
 *.tfvars
 !.tfvars.example
+backend.tf
 crash.log
 
 # Editor & OS directories and files

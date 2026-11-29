@@ -96,11 +96,13 @@ jobs:
         run: |
           if [ -n "${{ secrets.GCS_TF_STATE_BUCKET }}" ]; then
             echo "[*] Configuring remote GCS state backend: gs://${{ secrets.GCS_TF_STATE_BUCKET }}..."
-            echo 'terraform { backend "gcs" {} }' > backend.tf
-            terraform init -backend-config="bucket=${{ secrets.GCS_TF_STATE_BUCKET }}" -backend-config="prefix=hardware-compiler-service"
+            printf 'terraform {\n  backend "gcs" {}\n}\n' > backend.tf
+            echo "[*] Generated backend.tf configuration:"
+            cat backend.tf
+            terraform init -backend-config="bucket=${{ secrets.GCS_TF_STATE_BUCKET }}" -backend-config="prefix=hardware-compiler-service" -reconfigure
           else
             echo "[*] Initializing Terraform with local state..."
-            terraform init
+            terraform init -reconfigure
           fi
 
       # 8. Reconcile Existing Cloud Run Resources into Terraform State (Prevents Error 409)
@@ -111,8 +113,11 @@ jobs:
           if gcloud run services describe ${{ env.IMAGE_NAME }} --region ${{ env.REGION }} --project ${{ env.PROJECT_ID }} >/dev/null 2>&1; then
             echo "[+] Service '${{ env.IMAGE_NAME }}' already exists in Cloud Run."
             
+            # Fetch current managed resources safely
+            CURRENT_STATE=$(terraform state list 2>/dev/null || true)
+
             # Check if service is tracked in Terraform state
-            if ! terraform state list | grep -q "google_cloud_run_v2_service.compiler_service"; then
+            if ! echo "$CURRENT_STATE" | grep -q "google_cloud_run_v2_service.compiler_service"; then
               echo "[*] Importing existing Cloud Run service into Terraform state..."
               if ! terraform import \
                 -var="project_id=${{ env.PROJECT_ID }}" \
@@ -131,9 +136,12 @@ jobs:
               echo "[+] Service is already tracked in Terraform state."
             fi
 
-            # Check and import IAM member if tracked
-            if terraform state list | grep -q "google_cloud_run_v2_service.compiler_service"; then
-              if ! terraform state list | grep -q "google_cloud_run_v2_service_iam_member.public_access"; then
+            # Refresh state listing after potential service import
+            CURRENT_STATE=$(terraform state list 2>/dev/null || true)
+
+            # Check and import IAM member if service is tracked
+            if echo "$CURRENT_STATE" | grep -q "google_cloud_run_v2_service.compiler_service"; then
+              if ! echo "$CURRENT_STATE" | grep -q "google_cloud_run_v2_service_iam_member.public_access"; then
                 echo "[*] Importing existing IAM public access binding into Terraform state..."
                 terraform import \
                   -var="project_id=${{ env.PROJECT_ID }}" \
@@ -180,7 +188,7 @@ jobs:
       - name: Display Cloud Run Service URL & Probe Health
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: |
-          SERVICE_URL=$(terraform output -raw service_url)
+          SERVICE_URL=$(terraform output -raw service_url 2>/dev/null || echo "")
           DEPLOYED_REV=$(terraform output -raw latest_revision 2>/dev/null || echo "${{ env.REVISION_NAME }}")
           echo "=========================================================="
           echo " Cloud Run Compiler Service Deployed Successfully!"
@@ -191,10 +199,12 @@ jobs:
           echo " Public Access:  allUsers (Unauthenticated Invoker)"
           echo "=========================================================="
           echo ""
-          echo "[*] Probing /health endpoint..."
-          HTTP_STATUS=$(curl -s -o /tmp/health_response.json -w "%{http_code}" -m 20 "$SERVICE_URL/health" || echo "000")
-          echo "HTTP Response Status: $HTTP_STATUS"
-          if [ -f /tmp/health_response.json ]; then
-            cat /tmp/health_response.json
-            echo ""
+          if [ -n "$SERVICE_URL" ]; then
+            echo "[*] Probing /health endpoint ($SERVICE_URL/health)..."
+            HTTP_STATUS=$(curl -s -o /tmp/health_response.json -w "%{http_code}" -m 20 "$SERVICE_URL/health" || echo "000")
+            echo "HTTP Response Status: $HTTP_STATUS"
+            if [ -f /tmp/health_response.json ]; then
+              cat /tmp/health_response.json
+              echo ""
+            fi
           fi
