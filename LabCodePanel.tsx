@@ -8,6 +8,7 @@ interface LabCodePanelProps {
   isLoading: boolean;
   theme: 'light' | 'dark';
   language: 'Python' | 'C++';
+  boardId?: string;
   isEditable?: boolean;
   userCode?: { filename: string; content: string; }[];
   onUserCodeChange?: (code: string, index: number) => void;

@@ -1281,6 +1281,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
                         isLoading={anyLoading && !isAnalyzingCode} 
                         theme={theme} 
                         language={board.language}
+                        boardId={board.id}
                         isEditable={isEditable}
                         userCode={userCode}
                         onUserCodeChange={handleUserCodeChange}

@@ -3,12 +3,14 @@ import React, { useEffect, useState } from 'react';
 import type { UnifiedGeminiResponse } from '../types';
 import CollapsibleSection from './CollapsibleSection';
 import CodeEditor from './CodeEditor';
+import HardwareBurnPanel from './HardwareBurnPanel';
 
 interface CodePanelProps {
   projectData: UnifiedGeminiResponse | null;
   isLoading: boolean;
   theme: 'light' | 'dark';
   language: 'Python' | 'C++';
+  boardId?: string;
   isEditable?: boolean;
   userCode?: { filename: string; content: string; }[];
   onUserCodeChange?: (code: string, index: number) => void;
@@ -61,6 +63,7 @@ const CodePanel: React.FC<CodePanelProps> = ({
     isLoading, 
     theme,
     language,
+    boardId,
     isEditable = false,
     userCode = [],
     onUserCodeChange,
@@ -231,6 +234,13 @@ const CodePanel: React.FC<CodePanelProps> = ({
               </div>
             )}
         </CollapsibleSection>
+
+        <HardwareBurnPanel
+          code={activeFile?.content || ''}
+          filename={activeFile?.filename}
+          language={language}
+          boardId={boardId}
+        />
 
         {!isChallengeMode && explanation && (
             <CollapsibleSection title="Explanation" defaultOpen={true}>
