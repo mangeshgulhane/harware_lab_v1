@@ -43,8 +43,8 @@ jobs:
         run: |
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      # 4. Ensure Artifact Registry Repository Exists Before Docker Push
-      - name: Ensure Artifact Registry Repo Exists
+      # 4. Ensure Artifact Registry Repository Exists & Apply Cleanup Policy
+      - name: Ensure Artifact Registry Repo & Cleanup Policy
         run: |
           if ! gcloud artifacts repositories describe ${{ env.GAR_REPOSITORY }} --location=${{ env.REGION }} >/dev/null 2>&1; then
             echo "[*] Creating Artifact Registry repository ${{ env.GAR_REPOSITORY }}..."
@@ -56,7 +56,45 @@ jobs:
             echo "[+] Artifact Registry repository ${{ env.GAR_REPOSITORY }} exists."
           fi
 
-      # 5. Build, Tag & Push Container Images with Version Number
+          echo "[*] Applying Artifact Registry cleanup policy (keep latest 3 versions, prune untagged > 1d)..."
+          cat << 'EOF' > /tmp/gar-cleanup-policy.json
+          [
+            {
+              "name": "delete-untagged",
+              "action": { "type": "Delete" },
+              "condition": {
+                "tagState": "UNTAGGED",
+                "olderThan": "1d"
+              }
+            },
+            {
+              "name": "delete-old-versions",
+              "action": { "type": "Delete" },
+              "condition": {
+                "tagState": "ANY",
+                "olderThan": "7d"
+              }
+            },
+            {
+              "name": "keep-recent-versions",
+              "action": { "type": "Keep" },
+              "mostRecentVersions": {
+                "keepCount": 3
+              }
+            }
+          ]
+          EOF
+          gcloud artifacts repositories set-cleanup-policies ${{ env.GAR_REPOSITORY }} \
+            --location=${{ env.REGION }} \
+            --project=${{ env.PROJECT_ID }} \
+            --policy=/tmp/gar-cleanup-policy.json \
+            --no-dry-run
+
+      # 5. Set up Docker Buildx (enables --provenance=false --sbom=false)
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 6. Build, Tag & Push Container Images without Provenance Attestations
       - name: Build, Tag & Push Docker Image
         run: |
           IMAGE_URI="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ env.IMAGE_NAME }}"
@@ -66,17 +104,16 @@ jobs:
           LATEST_TAG="${IMAGE_URI}:latest"
           REVISION_TAG="${{ env.IMAGE_NAME }}-v${{ github.run_number }}-${{ github.run_attempt }}-${COMMIT_SHORT}"
 
-          echo "[*] Building Docker image for version v${{ github.run_number }} (commit: $COMMIT_SHORT)..."
-          docker build \
+          echo "[*] Building & pushing Docker image v${{ github.run_number }} (commit: $COMMIT_SHORT) without provenance attestations..."
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            --push \
             -t "$BUILD_TAG" \
             -t "$SHA_TAG" \
             -t "$LATEST_TAG" \
             ./hardware-compiler-service
-
-          echo "[*] Pushing versioned container images to Artifact Registry..."
-          docker push "$BUILD_TAG"
-          docker push "$SHA_TAG"
-          docker push "$LATEST_TAG"
 
           # Export version environment variables for subsequent Terraform steps
           echo "DEPLOY_IMAGE=$BUILD_TAG" >> $GITHUB_ENV

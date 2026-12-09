@@ -28,12 +28,42 @@ resource "google_project_service" "cloud_run" {
 
 # 2. Google Artifact Registry Docker Repository (Optional creation if not pre-existing)
 resource "google_artifact_registry_repository" "compiler_repo" {
-  count         = var.create_repository ? 1 : 0
-  provider      = google
-  location      = var.region
-  repository_id = var.repository_name
-  description   = "Docker repository for Hardware Lab microservices"
-  format        = "DOCKER"
+  count                  = var.create_repository ? 1 : 0
+  provider               = google
+  location               = var.region
+  repository_id          = var.repository_name
+  description            = "Docker repository for Hardware Lab microservices"
+  format                 = "DOCKER"
+  cleanup_policy_dry_run = false
+
+  # Delete untagged/dangling manifests older than 1 day
+  cleanup_policies {
+    id     = "delete-untagged"
+    action = "DELETE"
+    condition {
+      tag_state  = "UNTAGGED"
+      older_than = "86400s"
+    }
+  }
+
+  # Delete older tagged versions past 7 days (overridden by keep-recent-versions)
+  cleanup_policies {
+    id     = "delete-old-versions"
+    action = "DELETE"
+    condition {
+      tag_state  = "ANY"
+      older_than = "604800s"
+    }
+  }
+
+  # Always retain the 3 most recent container versions
+  cleanup_policies {
+    id     = "keep-recent-versions"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 3
+    }
+  }
 
   depends_on = [google_project_service.artifact_registry]
 }
