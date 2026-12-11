@@ -50,16 +50,18 @@ RUN arduino-cli config init && \
     arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json && \
     arduino-cli core update-index
 
-# 6. Pre-bake board cores into the image (Zero runtime downloads)
+# 6. Pre-bake board cores into the image (Zero runtime downloads) and purge staging archives
 RUN arduino-cli core install arduino:avr && \
     arduino-cli core install esp8266:esp8266 && \
-    arduino-cli core install esp32:esp32
+    arduino-cli core install esp32:esp32 && \
+    rm -rf /home/appuser/.arduino15/staging/* /tmp/*
 
-# 7. Pre-bake standard lab libraries into the image
-RUN arduino-cli lib install "LiquidCrystal I2C" || true && \
-    arduino-cli lib install "Keypad" || true && \
-    arduino-cli lib install "Servo" || true && \
-    arduino-cli lib install "DHT sensor library" || true
+# 7. Pre-bake standard lab libraries into the image and purge staging archives
+RUN (arduino-cli lib install "LiquidCrystal I2C" || true) && \
+    (arduino-cli lib install "Keypad" || true) && \
+    (arduino-cli lib install "Servo" || true) && \
+    (arduino-cli lib install "DHT sensor library" || true) && \
+    rm -rf /home/appuser/.arduino15/staging/* /tmp/*
 
 # 8. Copy application code
 COPY --chown=appuser:appuser app/ ./app/
