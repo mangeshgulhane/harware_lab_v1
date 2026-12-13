@@ -12,6 +12,7 @@ import BlogPage from './components/BlogPage';
 import ProductModal from './components/ProductModal';
 import LandingPage from './components/landing/LandingPage';
 import CircuitBackground from './components/landing/CircuitBackground';
+import BrandLogo from './components/common/BrandLogo';
 
 interface HomeProps {
   onSelectBoardForLab: (boardId: string, options?: { challenge?: Challenge; project?: SavedProject }) => void;
@@ -376,11 +377,14 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
 
     return (
       <>
-        <div className="text-center mb-12">
-          <h1 className="text-5xl font-extrabold text-gray-900 dark:text-white mb-3">
-            AI Powered Interactive Hardware Lab™
+        <div className="text-center mb-12 space-y-3">
+          <div className="inline-flex justify-center">
+            <BrandLogo size="md" />
+          </div>
+          <h1 className="font-brand text-4xl sm:text-5xl font-bold text-gray-900 dark:text-white">
+            Hardware Lab Workbench
           </h1>
-          <p className="text-xl text-gray-500 dark:text-gray-400">
+          <p className="text-lg sm:text-xl text-gray-500 dark:text-gray-400">
             Choose your platform to start building in the sandbox.
           </p>
         </div>
@@ -397,7 +401,13 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
     <div className="relative overflow-x-hidden flex flex-col items-center min-h-screen p-6 md:p-8 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       <CircuitBackground />
       <header className="relative z-10 w-full max-w-7xl flex flex-wrap items-center justify-between gap-3 mb-4">
-        <nav className="bg-gray-100 dark:bg-gray-800 p-1 rounded-lg shadow-md flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <BrandLogo
+            size="sm"
+            onClick={() => setView(user ? 'sandbox' : 'overview')}
+            className="pr-1"
+          />
+          <nav className="bg-gray-100 dark:bg-gray-800 p-1 rounded-lg shadow-md flex flex-wrap items-center gap-1">
           <button
             onClick={() => setView('overview')}
             className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${
@@ -483,6 +493,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
             </button>
           )}
         </nav>
+        </div>
 
         <div className="flex items-center flex-wrap gap-2">
           {/* Light / Dark Theme Toggle */}
@@ -575,7 +586,9 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
         {renderContent()}
       </main>
       <footer className="relative z-10 py-6 text-center text-sm text-gray-500 dark:text-gray-400 shrink-0">
-        <p>Copyright &copy; 2025 Mangesh Gulhane. All Rights Reserved.</p>
+        <p className="font-medium">
+          <span className="font-brand font-bold text-gray-700 dark:text-gray-200">AI Proto School</span> &bull; Copyright &copy; 2025&ndash;2026 Mangesh Gulhane. All Rights Reserved.
+        </p>
       </footer>
       {selectedKit && <ProductModal kit={selectedKit} onClose={() => setSelectedKit(null)} />}
     </div>

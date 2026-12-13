@@ -139,7 +139,7 @@ const AuthModal: React.FC = () => {
                 ? 'Create Account'
                 : mode === 'reset'
                 ? 'Reset Password'
-                : 'Sign In to Hardware Lab'}
+                : 'Sign In to AI Proto School'}
             </h2>
             <p className={`text-xs mt-0.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
               Explorer free tier includes 25,000 monthly AI tokens &amp; 5 saved projects
