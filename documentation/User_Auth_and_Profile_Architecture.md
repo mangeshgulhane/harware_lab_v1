@@ -563,10 +563,15 @@ export interface UserProfile {
 
 | Plan Tier | `projectLimit` | Monthly AI Requests | Monthly AI Token Cap | Monthly Cloud Compile Jobs | Allowed Features |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **`explorer` (Free)** | 5 | 60 / mo | 150,000 tokens | 40 compiles | Sandbox, Academy, Challenges, Public Community |
+| **`explorer` (Free)** | 5 | 60 / mo | **25,000 tokens (`25K`)** | 40 compiles | Sandbox, Academy, Challenges, Public Community |
 | **`creator` (Hobbyist)** | 50 | 400 / mo | 1,200,000 tokens | 300 compiles | Priority AI, All Boards, Private Cloud Saves |
 | **`pro` (Maker/Educator)** | 500 | 2,000 / mo | 6,000,000 tokens | 1,500 compiles | Advanced Debugging, Custom Board Imports |
-| **`school` (Institutional)** | 200 / student | Pooled (`500 * seats`) | Pooled (`1.5M * seats`) | Pooled (`400 * seats`) | Classrooms, Google Classroom Sync, School Admin Logs |
+| **`school` (Institutional)** | 200 / student | Pooled (`500 * seats`) | Pooled (`1.5M * seats`) | Pooled (`400 * seats`) | Classrooms, Google Classroom Sync (Placeholder), School Admin Logs |
+
+> [!NOTE]
+> **Deferred Scope & Current Placeholders:**
+> - **Hardware Restrictions Deferred:** Per-plan board and sensor restrictions are deferred to a future release (`HARDWARE_RESTRICTION_NOTE` in `backend/src/config/plans.ts`). All boards and sensors in the catalog remain accessible across all plan tiers for now.
+> - **Google Classroom Integration (Placeholder):** Google Classroom integration is currently implemented as a UI/API placeholder (`GET /api/classroom/status` and the "Coming Soon (Placeholder)" card in `ProfileModal.tsx`). Roster import and assignment sync will be wired in a future release.
 
 #### Atomic Quota Enforcement & Monthly Burn Accounting
 
@@ -617,27 +622,40 @@ export interface UserProfile {
      ```
    - Similarly, after `hardware-compiler-service` finishes a compile job, it increments `usage.compileJobs` (+1) and `usage.compileDurationMs` (+`compileTimeMs`) on `users/{uid}` (if `periodKey` matches, or resets in transaction).
 
-### 3.3 Migration of `data/store.ts` Admin Catalog to Firestore
+### 3.3 Implemented Hardware Catalog Architecture (`catalog/hardware_catalog`)
 
-Currently [`data/store.ts`](../data/store.ts#L8-L45) stores `AdminData` (`boards: Board[]`, `components: StoredComponent[]`) exclusively in `localStorage` under `ADMIN_DATA_KEY = 'hardware_lab_admin_data'`.
+Originally, [`data/store.ts`](../data/store.ts) stored `AdminData` (`boards: Board[]`, `components: StoredComponent[]`) exclusively in `localStorage` under `ADMIN_DATA_KEY = 'hardware_lab_admin_data'`. To synchronize admin catalog changes across all devices while keeping Firestore costs minimal, the implemented architecture consolidates the entire catalog into a **single Firestore document** paired with multi-tier caching.
 
-#### Target Catalog Architecture
+> [!NOTE]
+> **Deferred Hardware Restrictions & Placeholder Classroom Status:**
+> - **Per-plan board and sensor restrictions are deferred to a future release.** All boards and sensors served from `catalog/hardware_catalog` are available to every plan tier (`explorer`, `creator`, `pro`, `school`).
+> - **Google Classroom integration is currently implemented as a UI/API placeholder** (`GET /api/classroom/status` + disabled placeholder UI in `ProfileModal.tsx`).
 
-1. **Firestore Collections:**
-   - `catalog_boards/{boardId}`: Mirrors `Board` from [`types.ts`](../types.ts#L133-L140) (`id`, `name`, `description`, `boardComponent`, `language`, `pinout`) + `{ isEnabled: boolean, sortOrder: number, updatedAt: Timestamp, updatedBy: string }`.
-   - `catalog_components/{componentId}`: Mirrors `StoredComponent` from [`types.ts`](../types.ts#L143-L159) (`id`, `name`, `Icon`, `description`, `voltage`, `pinout`, `supportedBoards`, `width`, `svgViewBoxWidth`, `svgViewBoxHeight`, `category`, `simulation`) + `{ isEnabled: boolean, updatedAt: Timestamp, updatedBy: string }`.
-2. **Backend Catalog API (`backend/src/index.ts`):**
-   - `GET /api/catalog` *(public, cached)*: Fetches enabled `catalog_boards` and `catalog_components`, returning `{ boards, components, versionHash }` with `Cache-Control: public, max-age=60, s-maxage=300`.
-   - `POST /api/admin/boards` & `PUT /api/admin/boards/:id` & `DELETE /api/admin/boards/:id`: Protected by `requireAuth()` + `requireRole(['super_admin'])`. Deleting a board uses a Firestore `WriteBatch` to remove `boardId` from all `catalog_components.supportedBoards` arrays—matching the existing cascade logic in [`AdminPage.tsx`](../components/admin/AdminPage.tsx#L39-L51).
-   - `POST /api/admin/components` & `PUT /api/admin/components/:id` & `DELETE /api/admin/components/:id`: Protected by `requireAuth()` + `requireRole(['super_admin'])`.
-3. **Backward-Compatible Frontend Migration in `data/store.ts`:**
-   - Because [`Home.tsx`](../Home.tsx#L142), [`App.tsx`](../App.tsx#L20), and `LabApp.tsx` call `getAllBoards()` and `getComponentsForBoard()` synchronously, adopt a **hydrate-and-cache** pattern:
-     - Keep `getAdminData()`, `getAllBoards()`, `getBoardById()`, and `getComponentsForBoard()` synchronous, reading from an in-memory store backed by `localStorage` cache (`hardware_lab_catalog_cache_v1`) seeded from `DEFAULT_BOARDS` / `DEFAULT_COMPONENTS`.
-     - Add `async syncCatalogFromBackend(): Promise<AdminData>` called once in `App.tsx` on mount (and after any Admin mutation). When `GET /api/catalog` returns, update the in-memory store, write to `localStorage` cache, and notify subscribed components via a React state/event hook.
-     - Update [`AdminPage.tsx`](../components/admin/AdminPage.tsx#L23-L110) (`handleSaveBoard`, `handleDeleteBoard`, `handleSaveComponent`, `handleDeleteComponent`) to call the authenticated `/api/admin/*` endpoints instead of `saveAdminData()` alone.
-   - **Initial Seeding & Local Customizations Migration:**
-     - Provide `backend/scripts/seedCatalog.ts` to seed Firestore from `constants.ts` (`DEFAULT_BOARDS`, `DEFAULT_COMPONENTS`) idempotently.
-     - In `AdminPage.tsx`, add an *"Import Local Drafts to Cloud"* button for `super_admin` if legacy `hardware_lab_admin_data` exists in `localStorage` with custom boards/components not yet in Firestore.
+#### Implemented Single-Document Consolidated Architecture
+
+1. **Single Consolidated Firestore Document (`catalog/hardware_catalog`):**
+   - Collection: `catalog`, Document ID: `hardware_catalog` (implemented in [`backend/src/services/catalogService.ts`](../backend/src/services/catalogService.ts)).
+   - Payload stores `{ boards, components, version, updatedAt, updatedBy }`. With the default seed (`backend/src/data/defaultCatalog.json`: 2 boards, 51 components), the serialized payload is **61,809 bytes (~60.4 KB)**—roughly **5.9%** of Firestore's 1 MiB document limit.
+   - If `catalog/hardware_catalog` does not exist on first read, `getCatalog(db)` automatically seeds it once from `defaultCatalog.json` (1 write) and caches it. (A CLI seed helper is also available in `backend/scripts/seedCatalog.ts`.)
+2. **Three-Tier Caching Strategy:**
+   - **Tier 1 — Backend 5-Minute In-Memory TTL Cache:** `catalogService.ts` caches the catalog + SHA-256 weak `ETag` (`W/"<sha256>"`) in Node memory for `DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000` (5 minutes, configurable via `CATALOG_CACHE_TTL_MS`). Cache hits inside the TTL perform **0 Firestore reads**.
+   - **Tier 2 — HTTP `ETag` / `304 Not Modified` + `Cache-Control`:** `GET /api/catalog` sets `ETag` and `Cache-Control: public, max-age=300, stale-while-revalidate=600`. When the client sends a matching `If-None-Match` header, Express returns **`304 Not Modified`** with an empty body.
+   - **Tier 3 — Client `localStorage` Cache + In-Flight Deduplication:** [`data/store.ts`](../data/store.ts) persists `hardware_lab_admin_data` and `hardware_lab_catalog_etag` in `localStorage`, deduplicates concurrent syncs via `inFlightSync`, and keeps `getAllBoards()` / `getComponentsForBoard()` synchronous with instant fallback to `DEFAULT_BOARDS` / `DEFAULT_COMPONENTS` if offline.
+3. **Authenticated Admin Mutation & Immediate Cache Invalidation:**
+   - `PUT /api/admin/catalog` (protected by `requireAuth()` + `requireRole(['super_admin'])`) validates the payload, writes `catalog/hardware_catalog` (1 Firestore write + 1 `admin_audit_logs` write), and **immediately invalidates** the Node in-memory cache via `invalidateCatalogCache()` so subsequent `GET /api/catalog` calls reflect the update without waiting for the 5-minute TTL.
+   - `GET /api/admin/catalog/stats` (`school_admin` / `super_admin`) exposes live telemetry (`firestoreReads`, `firestoreWrites`, `cacheHits`, `seedFallbacks`, `currentEtag`).
+
+#### Incurred Firestore Cost Analysis (Catalog)
+
+Based on the consolidated `catalog/hardware_catalog` design (~61.8 KB document) and standard Cloud Firestore **Spark (Free) Tier** (`50,000` reads/day, `20,000` writes/day, `1 GiB` storage, `10 GiB/month` egress) and **Blaze (Paid) Tier** rates (`$0.06 / 100k` reads, `$0.18 / 100k` writes, `$0.18 / GiB/month` storage, `$0.12 / GiB` egress):
+
+| Metric | Naive Uncached Multi-Doc (`53` docs/load @ 10k loads/day) | Implemented Single-Doc + 5-min TTL + `ETag`/`304` (10k loads/day) | Firestore Free Tier Allowance | Paid Rate (Above Free Tier) | Estimated Monthly Cost (Implemented) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Firestore Reads** | `530,000 / day` (`~15.9M / mo`) | **`≤ 288 / day`** per instance (`12/hr × 24h`; `~8,640 / mo`) | `50,000 / day` (`0.58%` used) | `$0.06` per `100,000` reads | **`$0.00 / mo`** *(Naive: ~$8.64/mo)* |
+| **Firestore Writes** | `1–5 / day` (or `53` on full re-seed) | **`0–5 / day`** (`1` write per admin catalog save + `1` initial auto-seed) | `20,000 / day` (`< 0.03%` used) | `$0.18` per `100,000` writes | **`$0.00 / mo`** |
+| **Firestore Storage** | `~62 KB` across `53` docs | **`~61.8 KB`** (`0.000058 GiB` in `1` doc) | `1 GiB` (`< 0.01%` used) | `$0.18` per `GiB / month` | **`$0.00 / mo`** |
+| **Firestore → Backend Egress** | `~618 MB / day` (`~18.5 GB / mo`) | **`~17.8 MB / day`** (`288 × 61.8 KB`; `~0.53 GB / mo`) | `10 GiB / mo` (`~5.3%` used) | `$0.12` per `GiB` | **`$0.00 / mo`** *(Naive: ~$1.02/mo)* |
+| **Backend → Client Transfer** | Full JSON on every load (`~618 MB/day`) | **`0 bytes`** on `304 Not Modified` cache hits; `~61.8 KB` only on first visit or version bump | N/A (Cloud Run / Express egress) | Cloud Run egress rates apply | **>90% bandwidth reduction** on repeat loads |
 
 ---
 

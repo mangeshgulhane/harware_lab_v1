@@ -4,44 +4,159 @@ import type { AdminData, Board, Component, StoredComponent, Connection, DroppedC
 import { DEFAULT_BOARDS, DEFAULT_COMPONENTS } from '../constants';
 import { iconMap } from '../utils/iconMap';
 import { LedIcon } from '../components/icons'; // Fallback icon
+import { fetchCatalog, updateAdminCatalog } from '../services/apiService';
 
 const ADMIN_DATA_KEY = 'hardware_lab_admin_data';
+const CATALOG_ETAG_KEY = 'hardware_lab_catalog_etag';
+
+type CatalogListener = (data: AdminData) => void;
+
+let inMemoryCatalog: AdminData | null = null;
+let inFlightSync: Promise<AdminData> | null = null;
+const catalogListeners = new Set<CatalogListener>();
+
+function notifyCatalogSubscribers(data: AdminData): void {
+  catalogListeners.forEach((listener) => {
+    try {
+      listener(data);
+    } catch (error) {
+      console.error('Catalog subscriber failed:', error);
+    }
+  });
+}
+
+export function subscribeCatalog(listener: CatalogListener): () => void {
+  catalogListeners.add(listener);
+  return () => {
+    catalogListeners.delete(listener);
+  };
+}
+
+function writeCatalogToStorage(data: AdminData, etag?: string | null): void {
+  try {
+    localStorage.setItem(ADMIN_DATA_KEY, JSON.stringify(data));
+    if (etag) {
+      localStorage.setItem(CATALOG_ETAG_KEY, etag);
+    }
+  } catch (e) {
+    console.error('Could not write catalog to local storage.', e);
+  }
+}
 
 function seedData(): AdminData {
   const data: AdminData = {
     boards: DEFAULT_BOARDS,
     components: DEFAULT_COMPONENTS,
   };
-  try {
-      localStorage.setItem(ADMIN_DATA_KEY, JSON.stringify(data));
-  } catch (e) {
-      console.error("Could not write to local storage.", e);
-  }
+  inMemoryCatalog = data;
+  writeCatalogToStorage(data);
   return data;
 }
 
 export function getAdminData(): AdminData {
+  if (inMemoryCatalog) {
+    return inMemoryCatalog;
+  }
   try {
     const data = localStorage.getItem(ADMIN_DATA_KEY);
     if (!data) return seedData();
     const parsedData = JSON.parse(data) as AdminData;
     // Basic validation
     if (Array.isArray(parsedData.boards) && Array.isArray(parsedData.components)) {
+      inMemoryCatalog = parsedData;
       return parsedData;
     }
     return seedData();
   } catch (error) {
-    console.error("Failed to load admin data, seeding default data.", error);
+    console.error('Failed to load admin data, seeding default data.', error);
     return seedData();
   }
 }
 
 export function saveAdminData(data: AdminData): void {
-  try {
-    localStorage.setItem(ADMIN_DATA_KEY, JSON.stringify(data));
-  } catch (error) {
-    console.error("Failed to save admin data.", error);
+  inMemoryCatalog = data;
+  writeCatalogToStorage(data);
+  notifyCatalogSubscribers(data);
+}
+
+export async function syncCatalogFromBackend(force = false): Promise<AdminData> {
+  if (!force && inFlightSync) {
+    return inFlightSync;
   }
+
+  const runSync = async (): Promise<AdminData> => {
+    const currentLocal = getAdminData();
+    let storedEtag: string | null = null;
+
+    if (!force) {
+      try {
+        const hasCachedCatalog = Boolean(localStorage.getItem(ADMIN_DATA_KEY));
+        storedEtag = hasCachedCatalog ? localStorage.getItem(CATALOG_ETAG_KEY) : null;
+      } catch {
+        storedEtag = null;
+      }
+    }
+
+    try {
+      const result = await fetchCatalog(storedEtag);
+      if (result.notModified) {
+        return currentLocal;
+      }
+
+      const nextData: AdminData = {
+        boards: Array.isArray(result.catalog.boards) ? result.catalog.boards : currentLocal.boards,
+        components: Array.isArray(result.catalog.components)
+          ? result.catalog.components
+          : currentLocal.components,
+      };
+
+      const serializedNext = JSON.stringify(nextData);
+      const serializedCurrent = JSON.stringify(currentLocal);
+      const changed = serializedNext !== serializedCurrent;
+
+      inMemoryCatalog = nextData;
+      if (changed || !localStorage.getItem(ADMIN_DATA_KEY)) {
+        writeCatalogToStorage(nextData, result.etag);
+      } else if (result.etag) {
+        try {
+          localStorage.setItem(CATALOG_ETAG_KEY, result.etag);
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+
+      if (changed) {
+        notifyCatalogSubscribers(nextData);
+      }
+
+      return nextData;
+    } catch (error) {
+      // Silently fall back to local cache / seed if backend is unreachable
+      console.warn('Catalog backend sync unavailable; using local cache.', error);
+      return currentLocal;
+    }
+  };
+
+  if (force) {
+    return runSync();
+  }
+
+  inFlightSync = runSync().finally(() => {
+    inFlightSync = null;
+  });
+  return inFlightSync;
+}
+
+export async function saveAdminDataToBackend(data: AdminData): Promise<AdminData> {
+  const { catalog, etag } = await updateAdminCatalog(data);
+  const savedData: AdminData = {
+    boards: Array.isArray(catalog.boards) ? catalog.boards : data.boards,
+    components: Array.isArray(catalog.components) ? catalog.components : data.components,
+  };
+  inMemoryCatalog = savedData;
+  writeCatalogToStorage(savedData, etag);
+  notifyCatalogSubscribers(savedData);
+  return savedData;
 }
 
 const SvgStringToComponent = (svgString: string): FC<SVGProps<SVGSVGElement>> => {
