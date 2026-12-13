@@ -54,14 +54,14 @@ RUN arduino-cli config init && \
 RUN arduino-cli core install arduino:avr && \
     arduino-cli core install esp8266:esp8266 && \
     arduino-cli core install esp32:esp32 && \
-    rm -rf /home/appuser/.arduino15/staging/* /tmp/*
+    rm -rf /home/appuser/.arduino15/staging/* /tmp/arduino*
 
 # 7. Pre-bake standard lab libraries into the image and purge staging archives
 RUN (arduino-cli lib install "LiquidCrystal I2C" || true) && \
     (arduino-cli lib install "Keypad" || true) && \
     (arduino-cli lib install "Servo" || true) && \
     (arduino-cli lib install "DHT sensor library" || true) && \
-    rm -rf /home/appuser/.arduino15/staging/* /tmp/*
+    rm -rf /home/appuser/.arduino15/staging/* /tmp/arduino*
 
 # 8. Copy application code
 COPY --chown=appuser:appuser app/ ./app/
