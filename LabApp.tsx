@@ -2,8 +2,9 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import Sidebar from './components/Sidebar';
 import LabCanvas from './LabCanvas';
 import LabCodePanel from './LabCodePanel';
-import { getComponentsForBoard, validateConnections } from './data/store';
+import { getComponentsForBoard, subscribeCatalog, validateConnections } from './data/store';
 import { 
+    ApiError,
     getArduinoUnifiedProjectInfo, 
     getComponentSuggestionsForArduino, 
     getComponentSuggestionsForPi, 
@@ -83,8 +84,26 @@ const FeasibilityErrorModal: React.FC<{ message: string; onClose: () => void }> 
 };
 
 
+const formatLabError = (error: unknown, fallback: string): string => {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 429)) {
+    return error.message;
+  }
+  return fallback;
+};
+
 const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProject }) => {
-  const allAvailableComponents = useMemo(() => getComponentsForBoard(board.id), [board.id]);
+  const [catalogVersion, setCatalogVersion] = useState(0);
+
+  useEffect(() => {
+    return subscribeCatalog(() => {
+      setCatalogVersion((v) => v + 1);
+    });
+  }, []);
+
+  const allAvailableComponents = useMemo(
+    () => getComponentsForBoard(board.id),
+    [board.id, catalogVersion]
+  );
   const [availableComponents, setAvailableComponents] = useState<Component[]>(allAvailableComponents);
   
   const [currentProject, setCurrentProject] = useState<Omit<SavedProject, 'state'>>({
@@ -771,7 +790,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
             }
             throw new Error(`AI failed to generate valid wiring after ${MAX_RETRIES} attempts.`);
         } catch (error) {
-            setGenerationError(`Failed. Contact System admin xyz@gmail.com`);
+            setGenerationError(formatLabError(error, `Failed. Contact System admin xyz@gmail.com`));
         } finally {
             setIsGenerating(false);
         }
@@ -805,7 +824,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
             }
             throw new Error(`AI failed to generate a valid circuit after ${MAX_RETRIES} attempts.`);
         } catch (error) {
-            setGenerationError(`Failed. Contact System admin xyz@gmail.com`);
+            setGenerationError(formatLabError(error, `Failed. Contact System admin xyz@gmail.com`));
         } finally {
             setIsGenerating(false);
         }
@@ -990,7 +1009,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
         if (error.details && error.details.name) {
              setFeasibilityError(`${error.details.name} component is not available to proceed.`);
         } else {
-            setGenerationError(`Failed. Contact System admin xyz@gmail.com`);
+            setGenerationError(formatLabError(error, `Failed. Contact System admin xyz@gmail.com`));
         }
     } finally {
         setIsScaffolding(false);
@@ -1044,7 +1063,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
         setIsSaveModalOpen(false);
       } catch (e) {
         console.error("Failed to save project", e);
-        setGenerationError("Could not save project to the database.");
+        setGenerationError(formatLabError(e, "Could not save project to the database."));
       }
   };
   
@@ -1057,7 +1076,7 @@ const LabApp: React.FC<LabAppProps> = ({ board, challenge, onBack, initialProjec
         return true; 
       } catch (e) {
         console.error("Failed to delete project", e);
-        setGenerationError("Could not delete project from the database.");
+        setGenerationError(formatLabError(e, "Could not delete project from the database."));
         return false;
       }
   };

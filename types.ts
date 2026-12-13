@@ -304,13 +304,65 @@ export interface ApiLog {
   // FIX: Add missing properties for API logging to resolve type errors in backend/src/index.ts
   retryAttempt?: number;
   requestPayloadSummary?: any;
+  schoolId?: string | null;
 }
 
-// User Authentication Types
+// User Authentication, RBAC & Quota Types
+export type UserRole = 'student' | 'teacher' | 'school_admin' | 'super_admin';
+export type PlanTier = 'explorer' | 'creator' | 'pro' | 'school';
+
+export interface PlanQuotaConfig {
+  plan: PlanTier;
+  label: string;
+  projectLimit: number;
+  monthlyAiRequests: number;
+  monthlyTokens: number;
+  monthlyCompiles: number;
+  features: string[];
+  /** NOTE: Per-plan board & sensor restrictions are deferred to a future release. */
+  hardwareRestrictionNote: string;
+}
+
+export interface UserUsageStats {
+  monthKey: string; // e.g. '2026-12'
+  aiRequestsUsed: number;
+  aiTokensUsed: number;
+  compileJobsUsed: number;
+  updatedAt?: string;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
-  plan: 'explorer' | 'creator' | 'pro';
+  displayName?: string | null;
+  photoURL?: string | null;
+  emailVerified?: boolean;
+  role: UserRole;
+  schoolId?: string | null;
+  classroomIds?: string[];
+  plan: PlanTier;
   projectCount: number;
   projectLimit: number;
+  usage?: UserUsageStats;
+  googleClassroom?: {
+    status: 'placeholder';
+    linked: boolean;
+    message: string;
+  };
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CatalogPayload {
+  boards: Board[];
+  components: StoredComponent[];
+  version: string;
+  updatedAt: string;
+  updatedBy?: string;
+  source?: 'firestore' | 'memory-cache' | 'seed' | 'local';
+}
+
+export interface ApiLogsResponse {
+  logs: ApiLog[];
+  nextCursor: string | null;
 }

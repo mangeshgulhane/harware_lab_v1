@@ -48,17 +48,20 @@ const BarChart: React.FC<{ title: string; data: { label: string; value: number }
 
 const ApiInsightsDashboard: React.FC = () => {
     const [logs, setLogs] = useState<ApiLog[]>([]);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { theme } = useTheme();
 
     useEffect(() => {
         const fetchLogs = async () => {
             try {
-                const apiLogs = await loadApiLogs();
+                const { logs: apiLogs, nextCursor: cursor } = await loadApiLogs();
                 setLogs(apiLogs);
+                setNextCursor(cursor);
             } catch (err) {
-                setError("Failed to fetch API logs. Please check the backend server.");
+                setError(err instanceof Error ? err.message : "Failed to fetch API logs. Please check the backend server.");
                 console.error(err);
             } finally {
                 setIsLoading(false);
@@ -66,6 +69,20 @@ const ApiInsightsDashboard: React.FC = () => {
         };
         fetchLogs();
     }, []);
+
+    const handleLoadMore = async () => {
+        if (!nextCursor || isLoadingMore) return;
+        setIsLoadingMore(true);
+        try {
+            const { logs: moreLogs, nextCursor: cursor } = await loadApiLogs({ cursor: nextCursor });
+            setLogs(prev => [...prev, ...moreLogs]);
+            setNextCursor(cursor);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to load more API logs.");
+        } finally {
+            setIsLoadingMore(false);
+        }
+    };
 
     const stats = useMemo(() => {
         const totalCalls = logs.length;
@@ -166,6 +183,18 @@ const ApiInsightsDashboard: React.FC = () => {
                 <BarChart title="API Calls by Endpoint" data={stats.callsByEndpoint} theme={theme} />
                 <BarChart title="API Calls by Date" data={stats.callsByDate} theme={theme} />
             </div>
+
+            {nextCursor && (
+                <div className="flex justify-center pt-2">
+                    <button
+                        onClick={handleLoadMore}
+                        disabled={isLoadingMore}
+                        className="px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white transition-colors disabled:opacity-50"
+                    >
+                        {isLoadingMore ? 'Loading more logs...' : 'Load Older Logs'}
+                    </button>
+                </div>
+            )}
         </div>
     );
 };

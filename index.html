@@ -27,6 +27,62 @@
           stroke-dashoffset: 0;
         }
       }
+
+      /* Lightweight GPU-friendly landing animations */
+      @keyframes float-slow {
+        0%, 100% {
+          transform: translate3d(0, 0, 0);
+        }
+        50% {
+          transform: translate3d(0, -8px, 0);
+        }
+      }
+
+      @keyframes signal-flow {
+        from {
+          stroke-dashoffset: 24;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes led-pulse {
+        0%, 100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.45;
+          transform: scale(1.12);
+        }
+      }
+
+      .animate-float-slow {
+        animation: float-slow 6s ease-in-out infinite;
+        will-change: transform;
+      }
+
+      .animate-signal-flow {
+        animation: signal-flow 1.4s linear infinite;
+      }
+
+      .animate-led-pulse {
+        animation: led-pulse 1.8s ease-in-out infinite;
+        will-change: transform, opacity;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .animate-float-slow,
+        .animate-signal-flow,
+        .animate-led-pulse,
+        .wire-path {
+          animation: none !important;
+        }
+        .wire-path {
+          stroke-dashoffset: 0;
+        }
+      }
     </style>
     <script>
       // Monaco Environment must be defined before loader.js is loaded
