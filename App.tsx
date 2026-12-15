@@ -34,7 +34,7 @@ const AppContent: React.FC = () => {
     options?: { challenge?: Challenge; project?: SavedProject }
   ) => {
     if (!user) {
-      openAuthModal('Sign in to unlock hardware boards and launch the AI Hardware Lab.');
+      openAuthModal('Sign in to unlock hardware boards and launch AI Proto School.');
       return;
     }
     const board = getAllBoards().find((b) => b.id === boardId);

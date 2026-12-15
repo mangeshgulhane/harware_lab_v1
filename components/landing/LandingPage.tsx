@@ -3,6 +3,7 @@ import type { FC, ReactNode } from 'react';
 import LiveWorkflowDemo from './LiveWorkflowDemo';
 import ArduinoBoard from '../boards/ArduinoBoard';
 import RaspberryPiBoard from '../boards/RaspberryPiBoard';
+import BrandLogo from '../common/BrandLogo';
 
 export interface LandingPageProps {
   isAuthenticated: boolean;
@@ -265,15 +266,17 @@ const LandingPage: FC<LandingPageProps> = ({
 
         <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left Copy & CTAs */}
-          <div className="lg:col-span-5 space-y-6 text-left">
+          <div className="lg:col-span-5 space-y-5 text-left">
+            <BrandLogo size="lg" showSubtitle />
+
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100/80 dark:bg-cyan-950/70 border border-cyan-300/70 dark:border-cyan-700/70 text-cyan-800 dark:text-cyan-200 text-xs font-bold tracking-wide uppercase">
               <span className="w-2 h-2 rounded-full bg-cyan-500" />
               Browser-First AI Electronics Lab
             </div>
 
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-gray-900 dark:text-white">
+            <h1 className="font-brand text-4xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-gray-900 dark:text-white">
               <span className="bg-gradient-to-r from-cyan-600 via-sky-500 to-indigo-600 dark:from-cyan-300 dark:via-sky-300 dark:to-indigo-400 bg-clip-text text-transparent">
-                Build, Wire &amp; Flash Real Hardware with AI
+                Learn, Wire &amp; Flash Real Hardware with AI
               </span>
             </h1>
 
@@ -343,7 +346,7 @@ const LandingPage: FC<LandingPageProps> = ({
               <span className={`w-2 h-2 rounded-full ${isAuthenticated ? 'bg-emerald-500' : 'bg-amber-500'}`} />
               <span>{isAuthenticated ? 'Workbench Unlocked' : 'Protected Hardware Workbench'}</span>
             </div>
-            <h2 id="available-boards-heading" className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white">
+            <h2 id="available-boards-heading" className="font-brand text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white">
               Available Hardware Boards
             </h2>
             <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 max-w-2xl">
@@ -429,7 +432,7 @@ const LandingPage: FC<LandingPageProps> = ({
           <span className="text-xs font-bold uppercase tracking-widest text-cyan-600 dark:text-cyan-400">
             Everything In One Workspace
           </span>
-          <h2 id="features-heading" className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white">
+          <h2 id="features-heading" className="font-brand text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white">
             Designed for Fast Learning &amp; Real Builds
           </h2>
           <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
@@ -486,7 +489,7 @@ const LandingPage: FC<LandingPageProps> = ({
             <span className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
               Built For Every Builder
             </span>
-            <h2 id="audience-heading" className="text-3xl sm:text-4xl font-extrabold text-gray-900 dark:text-white">
+            <h2 id="audience-heading" className="font-brand text-3xl sm:text-4xl font-bold text-gray-900 dark:text-white">
               Built For Students, Teachers &amp; Hobbyists
             </h2>
           </div>

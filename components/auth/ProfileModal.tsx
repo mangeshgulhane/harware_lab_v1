@@ -124,7 +124,7 @@ const ProfileModal: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-bold truncate">
-                  {profile?.displayName || user.displayName || 'Hardware Lab Maker'}
+                  {profile?.displayName || user.displayName || 'AI Proto School Maker'}
                 </h2>
                 <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-200">
                   {roleLabel}

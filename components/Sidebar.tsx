@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { Component, WiringError, Challenge, UnifiedGeminiResponse, Connection } from '../types';
+import type { Component, WiringError, Challenge, Connection } from '../types';
 import { SunIcon, MoonIcon, FloppyDiskIcon, FolderOpenIcon } from './icons';
 import { useTheme } from '../ThemeContext';
 
@@ -48,23 +48,22 @@ const DraggableComponent: React.FC<{ component: Component; suggestionCount: numb
   const highlightClass = suggestionCount > 0 ? 'ring-2 ring-cyan-400 shadow-cyan-400/30' : '';
 
   return (
-    <div className="flex flex-col items-center">
-        <div
-          draggable
-          onDragStart={handleDragStart}
-          className={`relative flex items-center justify-center p-2 w-16 h-16 bg-white dark:bg-slate-800/90 rounded-xl cursor-grab active:cursor-grabbing hover:scale-105 hover:shadow-lg dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700/80 transition-all duration-200 ${highlightClass}`}
-          aria-label={`Drag ${component.name}`}
-        >
-          {suggestionCount > 0 && (
-            <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-cyan-500 text-[10px] font-bold text-white shadow ring-2 ring-white dark:ring-slate-800">
-                {suggestionCount}
-            </div>
-          )}
-          <component.Icon className="w-10 h-10 drop-shadow-sm" />
+    <div
+      draggable
+      onDragStart={handleDragStart}
+      className={`relative flex flex-col items-center justify-start w-full py-1.5 px-1 rounded-lg bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 hover:border-cyan-500 dark:hover:border-cyan-500 dark:hover:bg-slate-700/90 hover:shadow-sm cursor-grab active:cursor-grabbing transition-all duration-150 ${highlightClass}`}
+      aria-label={`Drag ${component.name}`}
+      title={component.name}
+    >
+      {suggestionCount > 0 && (
+        <div className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-cyan-500 text-[10px] font-bold text-white shadow ring-2 ring-white dark:ring-slate-800">
+          {suggestionCount}
         </div>
-        <p className="mt-2 text-center text-xs font-medium text-gray-700 dark:text-gray-300 w-16 break-words h-12 flex items-start justify-center">
-            {component.name}
-        </p>
+      )}
+      <component.Icon className="w-9 h-9 drop-shadow-sm shrink-0" />
+      <p className="mt-1 text-[11px] leading-tight line-clamp-2 text-center font-medium text-gray-700 dark:text-gray-300 w-full break-words">
+        {component.name}
+      </p>
     </div>
   );
 };
@@ -85,7 +84,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     remainingSuggestions,
     totalRemainingCount,
     unavailableSuggestions,
-    boardName,
     onBack,
     projectName,
     onProjectNameChange,
@@ -103,6 +101,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     onComponentSearchChange,
 }) => {
     const { theme, toggleTheme } = useTheme();
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    const [isPromptCollapsed, setIsPromptCollapsed] = useState(false);
+    const [isComponentsCollapsed, setIsComponentsCollapsed] = useState(false);
     
     const anyLoading = isGenerating || isSuggesting || isScaffolding || isCheckingSolution || isGettingHint;
 
@@ -140,11 +141,66 @@ const Sidebar: React.FC<SidebarProps> = ({
         return indexA - indexB;
     });
 
+  if (isSidebarCollapsed) {
+    return (
+      <aside className="w-12 bg-gray-100 dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col items-center py-3 h-full shadow-lg shrink-0 transition-all duration-200">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-2 p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-200"
+            aria-label="Go back"
+            title="Go back"
+            disabled={anyLoading}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsSidebarCollapsed(false)}
+          className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-200"
+          aria-label="Expand Prompt & Sensors panel"
+          title="Expand Prompt & Sensors panel"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsSidebarCollapsed(false)}
+          className="mt-4 flex-1 flex items-center justify-center w-full text-xs font-semibold uppercase tracking-widest text-gray-500 dark:text-gray-400 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors cursor-pointer"
+          style={{ writingMode: 'vertical-rl' }}
+          title="Expand Prompt & Sensors"
+          aria-label="Expand Prompt & Sensors"
+        >
+          <span className="rotate-180">Prompt &amp; Sensors</span>
+        </button>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="mt-auto p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+          aria-label="Toggle theme"
+          title="Toggle theme"
+        >
+          {theme === 'dark' ? (
+            <SunIcon className="w-5 h-5 text-yellow-400" />
+          ) : (
+            <MoonIcon className="w-5 h-5 text-gray-700" />
+          )}
+        </button>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="w-80 bg-gray-100 dark:bg-gray-800 p-4 flex flex-col h-full shadow-lg shrink-0">
-        <div className="flex items-center mb-4 pb-4 border-b border-gray-200 dark:border-gray-700">
+    <aside className="w-96 max-w-full bg-gray-100 dark:bg-gray-800 p-4 flex flex-col h-full shadow-lg shrink-0 transition-all duration-200">
+        <div className="flex items-center mb-3 pb-3 border-b border-gray-200 dark:border-gray-700">
             {onBack && (
-              <button onClick={onBack} className="mr-2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" aria-label="Go back" disabled={anyLoading}>
+              <button type="button" onClick={onBack} className="mr-2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors" aria-label="Go back" disabled={anyLoading}>
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
@@ -154,33 +210,39 @@ const Sidebar: React.FC<SidebarProps> = ({
               type="text"
               value={projectName}
               onChange={(e) => onProjectNameChange(e.target.value)}
-              className="text-lg font-bold bg-transparent text-gray-900 dark:text-white truncate w-full focus:ring-1 focus:ring-cyan-500 focus:bg-white dark:focus:bg-gray-700 rounded-md -ml-1 px-1"
+              className="text-lg font-bold bg-transparent text-gray-900 dark:text-white truncate min-w-0 flex-1 focus:ring-1 focus:ring-cyan-500 focus:bg-white dark:focus:bg-gray-700 rounded-md -ml-1 px-1"
               aria-label="Project Name"
               disabled={anyLoading}
             />
-             <div className="ml-auto flex items-center">
+             <div className="ml-2 flex items-center shrink-0">
                 <button
+                  type="button"
                   onClick={onSave}
                   className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
                   aria-label="Save project"
+                  title="Save project"
                   disabled={anyLoading || !!challenge}
                   hidden={!!challenge}
                 >
                     <FloppyDiskIcon className="w-5 h-5 text-gray-700 dark:text-gray-200" />
                 </button>
                  <button
+                  type="button"
                   onClick={onLoad}
                   className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
                   aria-label="Load project"
+                  title="Load project"
                   disabled={anyLoading || !!challenge}
                   hidden={!!challenge}
                 >
                     <FolderOpenIcon className="w-5 h-5 text-gray-700 dark:text-gray-200" />
                 </button>
                 <button
+                  type="button"
                   onClick={toggleTheme}
                   className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
                   aria-label="Toggle theme"
+                  title="Toggle theme"
                 >
                   {theme === 'dark' ? (
                     <SunIcon className="w-5 h-5 text-yellow-400" />
@@ -188,13 +250,50 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <MoonIcon className="w-5 h-5 text-gray-700" />
                   )}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarCollapsed(true)}
+                  className="p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-200"
+                  aria-label="Collapse Prompt & Sensors panel"
+                  title="Collapse Prompt & Sensors panel"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M11 19l-7-7 7-7M19 19l-7-7 7-7" />
+                  </svg>
+                </button>
             </div>
         </div>
         
-        <div className="mb-4 pb-4 border-b border-gray-200 dark:border-gray-700">
-            {challenge ? (
+        <div className="mb-3 pb-3 border-b border-gray-200 dark:border-gray-700">
+            <div className={`flex justify-between items-center ${isPromptCollapsed ? '' : 'mb-2'}`}>
+                <button
+                  type="button"
+                  onClick={() => setIsPromptCollapsed(prev => !prev)}
+                  aria-expanded={!isPromptCollapsed}
+                  className="flex items-center gap-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className={`h-4 w-4 transition-transform duration-150 ${isPromptCollapsed ? '-rotate-90' : ''}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                  <span>{challenge ? 'Challenge Goal' : 'Have an Idea?'}</span>
+                </button>
+                {!challenge && totalRemainingCount > 0 && (
+                    <span className="text-xs font-medium text-cyan-700 dark:text-cyan-300 bg-cyan-100 dark:bg-cyan-900/50 px-2 py-0.5 rounded-full">
+                        {totalRemainingCount} components to add
+                    </span>
+                )}
+            </div>
+
+            {!isPromptCollapsed && (
+              challenge ? (
                 <div>
-                    <label className="block text-sm font-medium text-gray-600 dark:text-gray-300">Challenge Goal</label>
                     <p className="mt-1 text-sm text-gray-800 dark:text-gray-200 bg-white/50 dark:bg-gray-900/50 p-3 rounded-md">{challenge.goal}</p>
                     <div className="flex space-x-2 mt-2">
                          <button
@@ -221,23 +320,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                     </div>
                 </div>
-            ) : (
+              ) : (
                 <>
-                    <div className="flex justify-between items-center mb-2">
-                        <label htmlFor="project-idea" className="block text-sm font-medium text-gray-600 dark:text-gray-300">Have an Idea?</label>
-                        {totalRemainingCount > 0 && (
-                            <span className="text-xs font-medium text-cyan-700 dark:text-cyan-300 bg-cyan-100 dark:bg-cyan-900/50 px-2 py-0.5 rounded-full">
-                                {totalRemainingCount} components to add
-                            </span>
-                        )}
-                    </div>
+                    <label htmlFor="project-idea" className="sr-only">Have an Idea?</label>
                     <textarea
                         id="project-idea"
-                        rows={4}
+                        rows={7}
                         value={projectIdea}
                         onChange={(e) => onProjectIdeaChange(e.target.value)}
                         placeholder="e.g., a blinking light or a moving servo"
-                        className="w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md p-2 text-sm text-gray-800 dark:text-gray-200 focus:ring-cyan-500 focus:border-cyan-500"
+                        className="w-full min-h-[160px] resize-y bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md p-2.5 text-sm leading-relaxed text-gray-800 dark:text-gray-200 focus:ring-cyan-500 focus:border-cyan-500"
                         disabled={anyLoading}
                     />
                      <div className="flex space-x-2 mt-2">
@@ -265,6 +357,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                     </div>
                 </>
+              )
             )}
             
             {wiringErrors.length > 0 && (
@@ -296,39 +389,66 @@ const Sidebar: React.FC<SidebarProps> = ({
             )}
         </div>
 
-        <h2 className="text-base font-semibold text-gray-500 dark:text-gray-400 mb-2">{challenge ? 'Available Components' : 'Component List'}</h2>
-        <div className="relative mb-4">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M15.7955 15.8111L21 21M18 10.5C18 14.6421 14.6421 18 10.5 18C6.35786 18 3 14.6421 3 10.5C3 6.35786 6.35786 3 10.5 3C14.6421 3 18 6.35786 18 10.5Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-            </span>
-            <input
-                type="search"
-                value={componentSearchTerm}
-                onChange={(e) => onComponentSearchChange(e.target.value)}
-                placeholder="Search components..."
-                className="w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md py-2 pl-10 pr-4 text-sm text-gray-800 dark:text-gray-200 focus:ring-cyan-500 focus:border-cyan-500"
-                disabled={anyLoading}
-                aria-label="Search for components"
-            />
-        </div>
-        <div className="flex-grow overflow-y-auto pr-2 -mr-2">
-          {sortedCategories.map(category => (
-            <div key={category} className="mb-6">
-                <h3 className="text-xs font-bold uppercase text-gray-400 dark:text-gray-500 tracking-wider mb-2 px-1">{category}</h3>
-                <div className="grid grid-cols-3 gap-x-3 gap-y-12">
-                    {groupedComponents[category].map((component) => (
-                        <DraggableComponent 
-                            key={component.id} 
-                            component={component} 
-                            suggestionCount={remainingSuggestions[component.id] || 0}
-                        />
-                    ))}
-                </div>
+        <button
+          type="button"
+          onClick={() => setIsComponentsCollapsed(prev => !prev)}
+          aria-expanded={!isComponentsCollapsed}
+          className="flex items-center justify-between w-full text-left text-base font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mb-2 transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className={`h-4 w-4 transition-transform duration-150 ${isComponentsCollapsed ? '-rotate-90' : ''}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            <span>{challenge ? 'Available Components' : 'Component List'}</span>
+          </span>
+          <span className="text-xs font-normal text-gray-400 dark:text-gray-500">
+            {availableComponents.length}
+          </span>
+        </button>
+
+        {!isComponentsCollapsed && (
+          <>
+            <div className="relative mb-2">
+                <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                    <svg className="w-5 h-5 text-gray-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M15.7955 15.8111L21 21M18 10.5C18 14.6421 14.6421 18 10.5 18C6.35786 18 3 14.6421 3 10.5C3 6.35786 6.35786 3 10.5 3C14.6421 3 18 6.35786 18 10.5Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                </span>
+                <input
+                    type="search"
+                    value={componentSearchTerm}
+                    onChange={(e) => onComponentSearchChange(e.target.value)}
+                    placeholder="Search components..."
+                    className="w-full bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md py-1.5 pl-10 pr-4 text-sm text-gray-800 dark:text-gray-200 focus:ring-cyan-500 focus:border-cyan-500"
+                    disabled={anyLoading}
+                    aria-label="Search for components"
+                />
             </div>
-          ))}
-        </div>
+            <div className="flex-grow overflow-y-auto pr-2 -mr-2 pt-1">
+              {sortedCategories.map(category => (
+                <div key={category} className="mb-2">
+                    <h3 className="text-xs font-bold uppercase text-gray-400 dark:text-gray-500 tracking-wider mb-1 px-1">{category}</h3>
+                    <div className="grid grid-cols-3 gap-1">
+                        {groupedComponents[category].map((component) => (
+                            <DraggableComponent 
+                                key={component.id} 
+                                component={component} 
+                                suggestionCount={remainingSuggestions[component.id] || 0}
+                            />
+                        ))}
+                    </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
         
         <div className="mt-auto pt-4 border-t border-gray-200 dark:border-gray-700 space-y-3">
             {!challenge && (
