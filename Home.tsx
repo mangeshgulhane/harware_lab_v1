@@ -400,17 +400,17 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
   return (
     <div className="relative overflow-x-hidden flex flex-col items-center min-h-screen p-6 md:p-8 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       <CircuitBackground />
-      <header className="relative z-10 w-full max-w-7xl flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex flex-wrap items-center gap-3">
+      <header className="relative z-10 w-full flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 mb-4">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
           <BrandLogo
             size="sm"
             onClick={() => setView(user ? 'sandbox' : 'overview')}
-            className="pr-1"
+            className="pr-1 shrink-0"
           />
-          <nav className="bg-gray-100 dark:bg-gray-800 p-1 rounded-lg shadow-md flex flex-wrap items-center gap-1">
+          <nav className="bg-gray-100/95 dark:bg-gray-800/95 p-1 rounded-lg shadow-md flex flex-wrap sm:flex-nowrap items-center gap-0.5 whitespace-nowrap">
           <button
             onClick={() => setView('overview')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors ${
               view === 'overview'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -420,7 +420,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           </button>
           <button
             onClick={() => setView('sandbox')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors flex items-center gap-1.5 ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors flex items-center gap-1 ${
               view === 'sandbox'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -435,7 +435,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           </button>
           <button
             onClick={() => setView('community')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors ${
               view === 'community'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -445,13 +445,13 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           </button>
           <button
             onClick={onGoToAcademy}
-            className="px-3 py-1.5 text-sm font-semibold rounded-md transition-colors text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50"
+            className="px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50"
           >
             Academy
           </button>
           <button
             onClick={() => setView('challenges')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors flex items-center gap-1.5 ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors flex items-center gap-1 ${
               view === 'challenges'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -466,7 +466,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           </button>
           <button
             onClick={() => setView('blog')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors ${
               view === 'blog'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -476,7 +476,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           </button>
           <button
             onClick={() => setView('shop')}
-            className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${
+            className={`px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors ${
               view === 'shop'
                 ? 'bg-white dark:bg-gray-700 text-cyan-600 dark:text-cyan-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/50'
@@ -487,7 +487,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
           {canAccessAdmin && (
             <button
               onClick={onGoToAdmin}
-              className="px-3 py-1.5 text-sm font-semibold rounded-md transition-colors text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40"
+              className="px-2.5 py-1 text-xs sm:text-sm font-semibold rounded-md transition-colors text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40"
             >
               Admin
             </button>
@@ -495,14 +495,14 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
         </nav>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2">
+        <div className="ml-auto flex items-center justify-end flex-wrap sm:flex-nowrap gap-2 shrink-0">
           {/* Light / Dark Theme Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:border-cyan-500 transition-colors"
+            className="p-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:border-cyan-500 transition-colors shrink-0"
           >
             {theme === 'dark' ? (
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-4 h-4 text-amber-400">
@@ -520,10 +520,11 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
             type="button"
             onClick={() => (user ? openProfileModal() : openAuthModal())}
             title="Google Classroom integration coming soon (Placeholder)"
-            className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300/70 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
+            className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300/70 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors whitespace-nowrap shrink-0"
           >
-            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
-            <span>Google Classroom (Placeholder)</span>
+            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" />
+            <span className="hidden 2xl:inline">Google Classroom (Placeholder)</span>
+            <span className="2xl:hidden">Classroom (Soon)</span>
           </button>
 
           {user ? (
@@ -533,7 +534,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
                 type="button"
                 onClick={openProfileModal}
                 title="View monthly AI token quota & plans"
-                className={`px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg border transition-colors ${
+                className={`px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                   quotaRatio >= 0.95
                     ? 'bg-red-50 dark:bg-red-900/30 border-red-300 dark:border-red-700 text-red-700 dark:text-red-300'
                     : quotaRatio >= 0.75
@@ -548,16 +549,16 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
               <button
                 type="button"
                 onClick={openProfileModal}
-                className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 hover:border-cyan-500 transition-colors shadow-sm"
+                className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 hover:border-cyan-500 transition-colors shadow-sm whitespace-nowrap shrink-0"
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={userDisplayLabel}
-                    className="w-6 h-6 rounded-full object-cover"
+                    className="w-6 h-6 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-cyan-600 text-white text-xs font-bold flex items-center justify-center">
+                  <span className="w-6 h-6 rounded-full bg-cyan-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
                     {userInitial}
                   </span>
                 )}
@@ -574,7 +575,7 @@ const Home: React.FC<HomeProps> = ({ onSelectBoardForLab, onGoToAcademy, onGoToA
               type="button"
               onClick={() => openAuthModal()}
               disabled={authLoading}
-              className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm transition-colors disabled:opacity-50"
+              className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {authLoading ? 'Loading...' : 'Sign In'}
             </button>
